@@ -4,7 +4,7 @@ Editable IIT Madras Agentic AI capstone submission draft. Team name, authors and
 
 | Open | Contents |
 | --- | --- |
-| [Approach and results](approach_and_results.docx) | Editable report. [Markdown source](approach_and_results.md) accompanies the Word draft. |
+| [Approach and results](approach_and_results.docx) | Editable report with its [Markdown source](approach_and_results.md) and [draft PDF preview](approach_and_results.preview.pdf). |
 | [Product specification](product.md) | Users, workflow, limits and acceptance checks |
 | [Architecture](architecture.md) | Data, runtime, guardrails and deployment boundaries |
 | [Run locally](codebase/README.md) | Dependencies, startup, test accounts and configuration |
