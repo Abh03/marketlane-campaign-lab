@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from classroom_delivery import LINK_FIXTURE_ID
+from classroom_delivery import link_routes
 from draft_store import connect
 from evaluate_experiment import EvaluationUnavailable, checked_run
 from inspect_beauty_audience import ASSIGNMENTS, SEGMENTATION, SOURCE
@@ -419,35 +419,41 @@ def funnel_answer(db, plan, evaluation, stage):
                   tuple(rows), detail, ("Group", "Customer ID", "Supporting event IDs"), tuple(examples[:50]))
 
 
-def classroom_records(db):
+def classroom_records(db, scope="rehearsal"):
     tables = ("ml_classroom_recipients", "ml_classroom_approvals", "ml_classroom_deliveries", "ml_classroom_links")
     if not all(table_exists(db, name) for name in tables):
         return None
-    approval = db.execute("""
-        SELECT approved_at, mode, copy FROM ml_classroom_approvals WHERE fixture_id = %s
-    """, (LINK_FIXTURE_ID,)).fetchone()
+    routes = link_routes(scope)
+    approvals = {row["fixture_id"]: row for row in db.execute("""
+        SELECT fixture_id, approved_at, mode, copy FROM ml_classroom_approvals WHERE fixture_id = ANY(%s)
+    """, (list(routes.values()),)).fetchall()}
     recipients = db.execute("""
-        SELECT r.alias, r.consented_at, r.opted_out_at, d.status, d.attempted_at, d.accepted_at, d.replied_at,
+        SELECT r.alias, r.persona->>'segment_id' AS segment_id, route.fixture_id,
+               r.consented_at, r.opted_out_at, d.status, d.attempted_at, d.accepted_at, d.replied_at,
                d.delivery_outcome, d.scheduled_for,
                (SELECT MAX(l.used_at) FROM ml_classroom_links l
                 WHERE l.alias = d.alias AND l.fixture_id = d.fixture_id AND l.action = 'catalog') AS visited_at
-        FROM ml_classroom_recipients r LEFT JOIN ml_classroom_deliveries d
-          ON d.alias = r.alias AND d.fixture_id = %s
+        FROM ml_classroom_recipients r
+        LEFT JOIN unnest(%s::text[], %s::text[]) AS route(segment_id, fixture_id)
+          ON route.segment_id = r.persona->>'segment_id'
+        LEFT JOIN ml_classroom_deliveries d ON d.alias = r.alias AND d.fixture_id = route.fixture_id
         ORDER BY r.alias
-    """, (LINK_FIXTURE_ID,)).fetchall()
-    return approval, recipients
+    """, (list(routes), list(routes.values()))).fetchall()
+    return approvals, recipients
 
 
 def classroom_answer(data, scope, pending):
-    evidence = (f"{CLASSROOM_LISTS[scope]} · {LINK_FIXTURE_ID}",
+    fixture_ids = ", ".join(link_routes(scope).values())
+    evidence = (f"{CLASSROOM_LISTS[scope]} · {fixture_ids}",
                 "ml_classroom_approvals, ml_classroom_deliveries, ml_classroom_links and ml_classroom_recipients",
                 "Provider delivery updates · ml_classroom_provider_events",
                 "Delivery record key · fixture ID plus recipient alias")
     if data is None:
         return Answer("Records for this classroom list are unavailable.", "LIVE_TEST", evidence)
-    approval, recipients = data
-    evidence += (f"Saved fixture approval · {lab_time(approval['approved_at']) if approval else 'None recorded'}",)
-    mode = approval["mode"] if approval else "LIVE_TEST"
+    approvals, recipients = data
+    evidence += tuple(f"Saved fixture approval · {key} · {lab_time(row['approved_at'])}"
+                      for key, row in (approvals or {}).items()) or ("Saved fixture approval · None recorded",)
+    mode = "LIVE_TEST"
     if pending:
         rows = []
         for row in recipients:

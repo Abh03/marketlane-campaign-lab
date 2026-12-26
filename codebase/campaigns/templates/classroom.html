@@ -23,7 +23,12 @@
       </nav>
       <section class="panel results-section" aria-labelledby="classroom-copy">
         <div class="panel-title"><h2 id="classroom-copy">Demo email preview</h2></div>
-        <div class="email-preview"><h4>{{ copy.subject }}</h4><p>{{ copy.body }}</p></div>
+        <p class="helper">Classroom fixtures show group-specific routing separately from the saved experiments.</p>
+        {% if previews is defined %}
+          {% for group, message in previews.items() %}
+          <div class="email-preview"><h3>{{ groups[group] }}</h3><h4>{{ message.subject }}</h4><p>{{ message.body }}</p></div>
+          {% endfor %}
+        {% elif copy is defined %}<div class="email-preview"><h4>{{ copy.subject }}</h4><p>{{ copy.body }}</p></div>{% endif %}
         <p class="helper">Email buttons · Explore the demo catalog · Unsubscribe</p>
       </section>
       <section class="panel results-section">
@@ -37,7 +42,13 @@
           <div class="classroom-fields">
             <label>Alias <input id="classroom-alias" maxlength="40" required placeholder="e.g. peer-1"></label>
             <label>Email address <input id="classroom-email" type="email" maxlength="254" required></label>
+            <label>Test persona <select id="classroom-group" required>
+              {% if routes is defined %}
+                {% for group in routes %}<option value="{{ group }}">{{ groups[group] }}</option>{% endfor %}
+              {% else %}<option value="group_2">Repeat buyers with fewer app visits</option>{% endif %}
+            </select></label>
           </div>
+          <p class="helper">Each test persona has a sample purchase history so the saved clustering model can assign its group.</p>
           <label class="classroom-requested"><input id="classroom-requested" type="checkbox" required> The inbox owner requested this invitation.</label>
           <button class="button primary" type="submit" {% if not public_ready %}disabled{% endif %}>Send opt-in invitation</button>
         </form>
@@ -52,11 +63,12 @@
             "UNCERTAIN": "Provider status unconfirmed", "IN_FLIGHT": "Attempt reserved. Check provider before retrying."
           } %}
           <div class="table-wrap"><table class="results-table classroom-table">
-            <thead><tr><th scope="col">Alias</th><th scope="col">Email consent</th><th scope="col">Delivery</th><th scope="col">Catalog</th><th scope="col">Actions</th></tr></thead>
+            <thead><tr><th scope="col">Alias</th><th scope="col">Test group</th><th scope="col">Email consent</th><th scope="col">Delivery</th><th scope="col">Catalog</th><th scope="col">Actions</th></tr></thead>
             <tbody>
             {% for recipient in recipients %}
               <tr>
                 <th scope="row">{{ recipient.alias }}</th>
+                <td>{{ groups.get(recipient.segment_id, "Unsupported persona") if groups is defined else "Repeat buyers with fewer app visits" }}</td>
                 <td>{{ "Opted out" if recipient.opted_out_at else ("Verified and opted in" if recipient.consented_at else "Awaiting verification") }}</td>
                 <td>
                   {{ labels.get(recipient.status, "Awaiting approval") }}
@@ -68,7 +80,7 @@
                 </td>
                 <td>{{ "Visited" if recipient.visited_at else "—" }}</td>
                 <td class="classroom-row-actions">
-                  {% if recipient.consented_at and not recipient.opted_out_at %}
+                  {% if (recipient.fixture_id is undefined or recipient.fixture_id) and recipient.consented_at and not recipient.opted_out_at %}
                     {% if not recipient.status %}
                     <button class="button quiet" type="button" data-action="approve" data-alias="{{ recipient.alias }}">Approve email</button>
                     {% elif recipient.status == "APPROVED" and not recipient.scheduled_for %}

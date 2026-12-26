@@ -27,7 +27,7 @@ MarketLane is a fictional Indian retailer with shopping and messaging history. S
 | Rollout | A qualifying result goes to a separate human approval. Recheck current eligibility and budget for each queued reserve customer. | Clean verification recorded 118 simulated attempts in a separate experiment. Retry added no receipts. |
 | Ask questions | Guided questions read saved facts. Typed cross-campaign questions may use Codex or Groq to propose approved lookups and organize checked facts. | Saved records back the answers. Unsupported requests get a limit message. The viewer cannot launch or approve. |
 | Hosted data | Persist synthetic drafts and role-denial audit records on Supabase. | A draft survived dashboard restart, and a viewer edit was refused and audited. |
-| Live peer demonstration | Verify opt-ins, approve exact copy, send to scoped classmates and record a real action. | Deferred. Two personal inboxes rehearsed part of this path. |
+| Live peer demonstration | Verify opt-ins, use the enrolled persona to select the matching approved copy, send to scoped classmates and record a real action. | Two classroom routes passed with a simulated provider. Two personal inboxes rehearsed part of the live path. The required actual classmate demo is deferred. |
 
 ## Screens and state transitions
 

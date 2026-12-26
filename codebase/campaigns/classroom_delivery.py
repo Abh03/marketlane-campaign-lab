@@ -26,12 +26,24 @@ from inspect_beauty_audience import SEGMENT_OUTPUT
 
 FIXTURE_ID = "classroom-repeat-buyers-v1"
 LINK_FIXTURE_ID = "classroom-repeat-buyers-links-v1"
+LESS_RECENT_LINK_FIXTURE_ID = "classroom-less-recent-buyers-links-v1"
 LINK_FIXTURE = {
     "segment_id": "group_2",
     "subject": "[Classroom test] Explore the MarketLane demo catalog",
     "body": "This is an IIT Madras classroom demonstration. Explore a sample catalog of everyday favorites. "
             "The catalog is fictional and there is nothing to buy.",
 }
+LINK_FIXTURES = {
+    LINK_FIXTURE_ID: LINK_FIXTURE,
+    LESS_RECENT_LINK_FIXTURE_ID: {
+        "segment_id": "group_3",
+        "subject": "[Classroom test] Find ideas for your next shop",
+        "body": "This is an IIT Madras classroom demonstration. Browse a fictional catalog for ideas for a future shop. "
+                "There is nothing to buy.",
+    },
+}
+LINK_ROUTES = {copy["segment_id"]: fixture_id for fixture_id, copy in LINK_FIXTURES.items()}
+DEMO_PERSONAS = {"group_2": (53, 8, 2), "group_3": (93, 4, 4)}
 REHEARSAL_SCHEMA = "marketlane_classroom_rehearsal"
 CLASSROOM_ZONE = ZoneInfo("Asia/Kolkata")
 FIXTURE = {
@@ -88,6 +100,37 @@ def persona_for(days, orders, visits):
     segment = min(sorted(run["centers"]), key=lambda label: math.dist(point, run["centers"][label]))
     return {"days_since_order": days, "delivered_orders": orders, "recent_app_visits": visits,
             "segment_id": segment, "segment_run_id": run["run_id"]}
+
+
+def link_routes(scope):
+    return LINK_ROUTES if scope == "classmates" else {"group_2": LINK_FIXTURE_ID}
+
+
+def demo_persona(scope, group):
+    if not isinstance(group, str) or group not in link_routes(scope):
+        raise ValueError("Choose a supported classroom test persona.")
+    persona = persona_for(*DEMO_PERSONAS[group])
+    if persona["segment_id"] != group:
+        raise ValueError("The test persona no longer matches the saved clustering run.")
+    return persona
+
+
+def recipient_link_fixture(url, scope, alias):
+    with connect(url) as db:
+        row = db.execute("SELECT persona->>'segment_id' AS segment FROM ml_classroom_recipients WHERE alias = %s",
+                         (alias,)).fetchone()
+    fixture_id = link_routes(scope).get(row["segment"]) if row else None
+    if fixture_id is None:
+        raise ValueError("The recipient has no matching classroom test fixture.")
+    return fixture_id
+
+
+def fixture_copy(fixture_id):
+    if fixture_id == FIXTURE_ID:
+        return FIXTURE
+    if fixture_id not in LINK_FIXTURES:
+        raise ValueError("Unknown classroom fixture.")
+    return LINK_FIXTURES[fixture_id]
 
 
 def initialize_classroom(url):
@@ -150,8 +193,9 @@ def invite(url, mailer, alias, destination, persona, *, link_root=None):
         with connect(url) as db:
             audit(db, alias, "INVITE_BLOCKED", "invalid or synthetic mailbox")
         raise
-    if persona["segment_id"] != FIXTURE["segment_id"]:
-        raise ValueError("The practice persona must map to the classroom fixture’s repeat-buyer group.")
+    supported = LINK_ROUTES if link_root else {FIXTURE["segment_id"]}
+    if persona["segment_id"] not in supported:
+        raise ValueError("The practice persona must map to a supported classroom fixture.")
     code, key, now = secrets.token_urlsafe(18), f"classroom-verify/{secrets.token_hex(16)}", now_utc()
     with connect(url) as db:
         lock_writes(db)
@@ -223,31 +267,34 @@ def confirm(url, alias, code):
         audit(db, alias, "VERIFIED_AND_OPTED_IN", "email")
 
 
-def qualified(recipient):
+def qualified(recipient, group):
     return (recipient and recipient["verified_at"] and recipient["consented_at"] and not recipient["opted_out_at"]
-            and recipient["persona"]["segment_id"] == FIXTURE["segment_id"])
+            and recipient["persona"].get("segment_id") == group)
 
 
 def approve(url, aliases, *, fixture_id=FIXTURE_ID):
-    linked = fixture_id == LINK_FIXTURE_ID
+    linked = fixture_id in LINK_FIXTURES
+    copy = fixture_copy(fixture_id)
     if linked and len(aliases) != 1:
         raise ValueError("Approve one recipient at a time.")
     if not linked and (len(aliases) != 2 or len(set(aliases)) != 2):
         raise ValueError("Approve two distinct, opted-in classmates for this fixture.")
     with connect(url) as db:
         lock_writes(db)
-        existing = db.execute("SELECT 1 FROM ml_classroom_approvals WHERE fixture_id = %s",
+        existing = db.execute("SELECT copy FROM ml_classroom_approvals WHERE fixture_id = %s",
                               (fixture_id,)).fetchone()
         if existing and not linked:
             raise ValueError("This fixture already has a frozen approval.")
         for alias in aliases:
             recipient = db.execute("SELECT * FROM ml_classroom_recipients WHERE alias = %s", (alias,)).fetchone()
-            if not qualified(recipient):
+            if not qualified(recipient, copy["segment_id"]):
                 raise ValueError("Approve only verified, opted-in recipients with a matching persona.")
             mailbox(recipient["destination"])
         if not existing:
             db.execute("INSERT INTO ml_classroom_approvals (fixture_id, mode, copy) VALUES (%s, 'LIVE_TEST', %s)",
-                       (fixture_id, Jsonb(LINK_FIXTURE if linked else FIXTURE)))
+                       (fixture_id, Jsonb(copy)))
+        elif existing["copy"].get("segment_id") != copy["segment_id"]:
+            raise ValueError("Saved classroom copy does not match this fixture's group.")
         for alias in aliases:
             inserted = db.execute("""
                 INSERT INTO ml_classroom_deliveries (fixture_id, alias, status, request_key)
@@ -276,7 +323,8 @@ def schedule_send(db, alias, fixture_id, scheduled):
 
 
 def send(url, mailer, alias, *, fixture_id=FIXTURE_ID, link_root=None):
-    if (fixture_id == LINK_FIXTURE_ID) != bool(link_root):
+    target_group = fixture_copy(fixture_id)["segment_id"]
+    if (fixture_id in LINK_FIXTURES) != bool(link_root):
         raise ValueError("The classroom link fixture requires a recipient link base.")
     code = secrets.token_urlsafe(18)
     with connect(url) as db:
@@ -288,7 +336,7 @@ def send(url, mailer, alias, *, fixture_id=FIXTURE_ID, link_root=None):
             WHERE d.fixture_id = %s AND d.alias = %s AND a.mode = 'LIVE_TEST'
         """, (fixture_id, alias)).fetchone()
         now = now_utc()
-        return_status = send_block(row, db, now)
+        return_status = send_block(row, db, now, target_group)
         if return_status:
             if (row and row["status"] == "APPROVED" and row["scheduled_for"]
                     and return_status != "QUEUED"):
@@ -316,7 +364,12 @@ def send(url, mailer, alias, *, fixture_id=FIXTURE_ID, link_root=None):
         lock_writes(db)
         recipient = db.execute("SELECT * FROM ml_classroom_recipients WHERE alias = %s", (alias,)).fetchone()
         scheduled = next_allowed_send(now_utc())
-        still_eligible = qualified(recipient)
+        still_eligible = qualified(recipient, target_group)
+        if still_eligible:
+            try:
+                still_eligible = mailbox(recipient["destination"])[1] == row["inbox_key"]
+            except ValueError:
+                still_eligible = False
         if not still_eligible or scheduled is not None:
             db.execute("""
                 UPDATE ml_classroom_deliveries SET status = 'APPROVED', attempted_at = NULL, receipt_digest = NULL
@@ -353,12 +406,16 @@ def send(url, mailer, alias, *, fixture_id=FIXTURE_ID, link_root=None):
         return status
 
 
-def send_block(row, db, now):
+def send_block(row, db, now, target_group=None):
     if not row:
         return "BLOCKED: no approved delivery"
     if row["status"] != "APPROVED":
         return f"BLOCKED: existing status {row['status']}"
-    if not qualified(row):
+    if target_group is None:
+        target_group = row.get("copy", FIXTURE)["segment_id"]
+    if row.get("copy", FIXTURE).get("segment_id") != target_group:
+        return "BLOCKED: fixture group mismatch"
+    if not qualified(row, target_group):
         return "BLOCKED: verification or consent"
     try:
         mailbox(row["destination"])
@@ -512,8 +569,11 @@ def main():
             scope = "rehearsal" if args.rehearsal else "classmates"
             link_root = f"{origin}/r/{scope}" if origin else None
             mailer = configured_mailer()
+            fixtures = link_routes(scope).values() if linked else (FIXTURE_ID,)
             while True:
-                results = dispatch_due(url, mailer, fixture_id=fixture_id, link_root=link_root)
+                results = {}
+                for selected_fixture in fixtures:
+                    results.update(dispatch_due(url, mailer, fixture_id=selected_fixture, link_root=link_root))
                 if results or not args.watch:
                     print(results or "No due classroom sends.", flush=True)
                 if not args.watch:
@@ -522,6 +582,9 @@ def main():
         elif args.command == "record-event":
             from classroom_updates import record_delivery_event
 
+            if linked:
+                scope = "rehearsal" if args.rehearsal else "classmates"
+                fixture_id = recipient_link_fixture(url, scope, args.alias)
             with connect(url) as db:
                 attempt = db.execute("""
                     SELECT request_key FROM ml_classroom_deliveries WHERE fixture_id = %s AND alias = %s

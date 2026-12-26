@@ -27,8 +27,8 @@ from campaign_experiments import initialize_experiment_workspace, staff_experime
 from campaign_question_routes import install_campaign_question_routes
 from campaign_routes import install_campaign_routes
 from classroom_delivery import (
-    LINK_FIXTURE, LINK_FIXTURE_ID, approve, configured_mailer, initialize_classroom,
-    invite, opt_out, persona_for, public_origin, send,
+    approve, configured_mailer, demo_persona, fixture_copy, initialize_classroom, invite,
+    link_routes, opt_out, public_origin, recipient_link_fixture, send,
 )
 from classroom_links import classroom_urls
 from draft_store import (
@@ -301,7 +301,7 @@ def create_app(url=None, legacy=LEGACY_DB, provider: AIProvider | None = None, *
                             sections = rollout_rehearsal_sections(experiment, evaluation, classroom_records(classroom_db))
                     elif topic in {"classroom", "pending"} and scope in CLASSROOM_LISTS:
                         with read_postgres(classroom_target(scope)) as classroom_db:
-                            answer = classroom_answer(classroom_records(classroom_db), scope, topic == "pending")
+                            answer = classroom_answer(classroom_records(classroom_db, scope), scope, topic == "pending")
                     elif topic:
                         answer = Answer("Choose a supported question and source. This page can only read saved records.")
                 except (OSError, sqlite3.Error):
@@ -310,7 +310,7 @@ def create_app(url=None, legacy=LEGACY_DB, provider: AIProvider | None = None, *
         if not topic and routing is None:
             for name in CLASSROOM_LISTS:
                 with read_postgres(classroom_target(name)) as classroom_db:
-                    classroom_overview[name] = classroom_records(classroom_db)
+                    classroom_overview[name] = classroom_records(classroom_db, name)
         headers = {"Cache-Control": "no-store"}
         summary_model = None
         if routing:
@@ -388,9 +388,12 @@ def create_app(url=None, legacy=LEGACY_DB, provider: AIProvider | None = None, *
     @app.get("/classroom", response_class=HTMLResponse)
     def classroom(request: Request, scope: str = "classmates"):
         with connect(classroom_target(scope)) as db:
-            approval, recipients = classroom_records(db)
+            approvals, recipients = classroom_records(db, scope)
+        routes = link_routes(scope)
         return templates.TemplateResponse(request=request, name="classroom.html", context={
-            "recipients": recipients, "copy": approval["copy"] if approval else LINK_FIXTURE,
+            "recipients": recipients, "groups": GROUP_NAMES, "routes": routes,
+            "previews": {group: approvals[fixture_id]["copy"] if fixture_id in approvals else fixture_copy(fixture_id)
+                         for group, fixture_id in routes.items()},
             "scope": scope, "public_ready": not synthetic_only and bool(public_origin()), "lab_time": lab_time,
         })
 
@@ -418,14 +421,16 @@ def create_app(url=None, legacy=LEGACY_DB, provider: AIProvider | None = None, *
                 address = payload.get("email")
                 if payload.get("requested") is not True or not isinstance(address, str) or len(address) > 254:
                     raise ValueError("Enter the inbox and confirm that its owner requested the invitation.")
+                persona = demo_persona(scope, payload.get("group", "group_2"))
                 result = invite(url, (classroom_mailer or configured_mailer)(), alias.strip(), address,
-                                persona_for(53, 8, 2), link_root=link_root)
+                                persona, link_root=link_root)
             elif action == "approve":
-                approve(url, [alias], fixture_id=LINK_FIXTURE_ID)
+                approve(url, [alias], fixture_id=recipient_link_fixture(url, scope, alias))
                 result = "APPROVED"
             elif action == "send":
+                fixture_id = recipient_link_fixture(url, scope, alias)
                 result = send(url, (classroom_mailer or configured_mailer)(), alias,
-                              fixture_id=LINK_FIXTURE_ID, link_root=link_root)
+                              fixture_id=fixture_id, link_root=link_root)
             elif action == "opt-out":
                 opt_out(url, alias)
                 result = "OPTED_OUT"

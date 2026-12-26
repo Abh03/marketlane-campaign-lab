@@ -14,6 +14,7 @@ This is an editable draft. The 26 December 2026 export checks the saved experime
 | [Benchmark measurements](benchmark_measurements.json), [verified cost inputs](cost_verification.json) and [cost projections](cost_notes.md) | Measured replay and query latency, checked public rates and separately labelled monthly estimates |
 | [Cost ledger](tool_cost_ledger.csv) | Usage and provisional pricing by capability. Actual cash-spend fields await account receipts. |
 | [Live integration receipts](live_integration_receipts/README.md) | Redacted hosted readback and personal rehearsal. Classmate evidence remains pending. |
+| [Classroom routing checks](classroom_routing_checks.md) | Both selected groups, exercised in isolation with a simulated provider |
 | [Demo script](demo.md) | Editable eight-minute demonstration draft and deferred live placeholder |
 
 To repeat the saved-record evidence export, run `python -B -X utf8 codebase/export_submission_evidence.py --source-root PATH_TO_WORKING_COPY --check-hosted` from the draft checkout. The working copy needs its running local dashboard and original saved databases. Omit `--check-hosted` if the verified Supabase project is unavailable. The export reads existing records, reruns the simulator in memory and measures guided read-only questions. It does not connect to an email provider.

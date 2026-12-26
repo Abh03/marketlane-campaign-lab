@@ -2,6 +2,7 @@
 
 import json
 import base64
+import re
 import shutil
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
@@ -390,6 +391,124 @@ def check_resend_updates(url, daytime, request_key):
     print("SC06: a signed callback reconciled the timeout. Duplicate and invalid signatures created no extra records or sends.")
 
 
+def check_classmate_routes(url):
+    class CapturingMailer(FakeMailer):
+        def __init__(self):
+            super().__init__()
+            self.messages = []
+
+        def send(self, destination, subject, body, request_key, **kwargs):
+            self.messages.append((subject, body))
+            return super().send(destination, subject, body, request_key, **kwargs)
+
+    initialize(url, legacy=None)
+    classroom.initialize_classroom(url)
+    operator = "fixture-classroom-operator-token"
+    mailer = CapturingMailer()
+    app = create_app(url, legacy=None, classroom_scopes={"classmates": url, "rehearsal": url},
+                     classroom_mailer=lambda: mailer)
+    recipients = create_recipient_app(scopes={"classmates": url})
+    noon = datetime.fromisoformat("2026-12-23T12:00:00+05:30")
+    night = noon.replace(hour=23)
+    due = night.replace(hour=8) + timedelta(days=1)
+    root = "https://audit.invalid/r/classmates"
+    aliases = {"group_2": "repeat-buyer", "group_3": "less-recent-buyer"}
+    fixture_2, fixture_3 = (classroom.LINK_ROUTES[group] for group in aliases)
+    with (TestClient(app, base_url="http://localhost") as web,
+          TestClient(recipients, base_url="http://localhost") as links,
+          patch.dict("os.environ", {"MARKETLANE_CLASSROOM_APPROVER_TOKEN": operator,
+                                    "MARKETLANE_RECIPIENT_URL": "https://audit.invalid"}),
+          patch.object(classroom, "now_utc", return_value=noon) as clock,
+          patch("classroom_links.now_utc", side_effect=lambda: clock())):
+        def post(action, alias, **payload):
+            return web.post(f"/api/classroom/classmates/{action}",
+                            json={"alias": alias, "operator_token": operator, **payload})
+
+        def invite(alias, group, *, verify_consent=True):
+            address = f"{alias}@fixture-example.edu"
+            reply = post("invite", alias, group=group, email=address, requested=True)
+            assert reply.json() == {"status": "VERIFICATION_PROVIDER_ACCEPTED"}
+            assert post("approve", alias).status_code == 422
+            if verify_consent:
+                path = re.search(r"/r/classmates/opt-in/[\w-]+", mailer.messages[-1][1]).group()
+                assert links.post(path).status_code == 200
+                assert links.post(path).status_code == 404
+
+        page = web.get("/classroom").text
+        assert all(classroom.LINK_FIXTURES[key]["subject"] in page for key in (fixture_2, fixture_3))
+        assert post("invite", "unsupported", group="group_1", email="unsupported@fixture-example.edu",
+                    requested=True).status_code == 422
+        assert post("invite", "synthetic", group="group_3", email="fake@seed.test",
+                    requested=True).status_code == 422
+        assert mailer.calls == []
+        for group, alias in aliases.items():
+            invite(alias, group)
+        assert post("invite", "duplicate", group="group_3", email="repeat-buyer@fixture-example.edu",
+                    requested=True).status_code == 422
+        with connect(url) as db:
+            groups = db.execute("SELECT alias, persona FROM ml_classroom_recipients").fetchall()
+        assert {row["persona"]["segment_id"]: row["alias"] for row in groups} == aliases
+        assert all(row["persona"]["segment_run_id"] for row in groups)
+        for invalid_fixture, wrong_alias in ((fixture_3, aliases["group_2"]), (fixture_2, aliases["group_3"])):
+            try:
+                classroom.approve(url, [wrong_alias], fixture_id=invalid_fixture)
+            except ValueError as error:
+                assert "matching persona" in str(error)
+            else:
+                raise AssertionError("Cross-group approval was allowed.")
+        for alias in aliases.values():
+            for _ in range(2):
+                assert post("approve", alias).json() == {"status": "APPROVED"}
+        assert len(mailer.calls) == 2  # Only the two invitations reached the provider.
+
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            approvals = list(workers.map(lambda _: post("send", aliases["group_2"]).json()["status"], range(2)))
+        assert approvals.count("ACCEPTED") == 1
+        assert post("send", aliases["group_2"]).json()["status"] == "BLOCKED: existing status ACCEPTED"
+        assert mailer.messages[-1][0] == classroom.LINK_FIXTURES[fixture_2]["subject"]
+
+        clock.return_value = night
+        assert post("send", aliases["group_3"]).json() == {"status": "QUEUED"}
+        assert classroom.dispatch_due(url, mailer, fixture_id=fixture_3, link_root=root) == {}
+        clock.return_value = due
+        assert classroom.dispatch_due(url, mailer, fixture_id=fixture_3, link_root=root) == {
+            aliases["group_3"]: "ACCEPTED"}
+        assert classroom.dispatch_due(url, mailer, fixture_id=fixture_3, link_root=root) == {}
+        assert mailer.messages[-1][0] == classroom.LINK_FIXTURES[fixture_3]["subject"]
+        visit = re.search(r"/r/classmates/catalog/[\w-]+", mailer.messages[-1][1]).group()
+        for _ in range(2):
+            assert links.post(visit, headers={"X-MarketLane-Visit": "1"}).status_code == 204
+        assert len(mailer.calls) == len(set(mailer.calls)) == 4
+
+        invite("withdrawn", "group_3")
+        assert post("approve", "withdrawn").json() == {"status": "APPROVED"}
+        assert post("opt-out", "withdrawn").json() == {"status": "OPTED_OUT"}
+        assert post("send", "withdrawn").json()["status"] == "BLOCKED: verification or consent"
+        assert len(mailer.calls) == 5
+
+        invite("uncertain", "group_3")
+        assert post("approve", "uncertain").json() == {"status": "APPROVED"}
+        mailer.timeout = True
+        assert post("send", "uncertain").json() == {"status": "UNCERTAIN"}
+        assert post("send", "uncertain").json()["status"] == "BLOCKED: existing status UNCERTAIN"
+        assert len(mailer.calls) == len(set(mailer.calls)) == 7
+        with connect(url) as db:
+            rows = db.execute("""
+                SELECT d.alias, d.fixture_id, d.status, a.copy->>'segment_id' AS approved_group
+                FROM ml_classroom_deliveries d JOIN ml_classroom_approvals a USING (fixture_id) ORDER BY d.alias
+            """).fetchall()
+            assert [(row["alias"], row["fixture_id"], row["status"], row["approved_group"]) for row in rows] == [
+                ("less-recent-buyer", fixture_3, "ACCEPTED", "group_3"),
+                ("repeat-buyer", fixture_2, "ACCEPTED", "group_2"),
+                ("uncertain", fixture_3, "UNCERTAIN", "group_3"),
+                ("withdrawn", fixture_3, "APPROVED", "group_3"),
+            ]
+            assert db.execute("SELECT count(*) AS n FROM ml_classroom_audit WHERE action = 'CATALOG_VISITED'").fetchone()["n"] == 1
+        questions = web.get("/questions", params={"topic": "classroom", "scope": "classmates"}).text
+        assert "The provider accepted 2 demo emails" in questions and all(key in questions for key in (fixture_2, fixture_3))
+    print("Two classmate routes: verified personas, consent, matching copy, quiet-hours release, one visit, and no duplicate provider attempts.")
+
+
 def check_api_fixtures(url):
     class DraftFixture:
         def complete_json(self, messages, schema):
@@ -544,6 +663,8 @@ def main():
     check_snapshot(url, experiment, assignments)
     with fixture_database(url) as fixture_url:
         check_classroom_fixture(fixture_url)
+    with fixture_database(url) as fixture_url:
+        check_classmate_routes(fixture_url)
     with connect(url) as db:
         db.read_only = True
         assert before == classroom_state(db)

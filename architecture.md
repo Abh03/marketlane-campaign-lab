@@ -39,6 +39,8 @@ FastAPI and Jinja serve the local operator dashboard. `ml_campaign_versions` and
 
 Distinct live classroom records hold explicit consent, immutable approvals, provider status and recipient actions. Live emails require an allowed verified destination and separate approvals. Synthetic addresses are blocked at the provider boundary. Signed provider callbacks validate authenticity, deduplicate events and reconcile uncertain attempts when that provider supports callbacks. Personal Gmail acceptance and catalog button clicks are separate observations. No receipt is inferred from an open or from provider acceptance alone.
 
+The classmate dashboard offers two test personas. The frozen clustering model assigns them to the repeat-buyer or less-recent-buyer group. The server selects that group's classroom fixture from the stored persona for approval and delivery. It verifies the same group and consent at dispatch. Each fixture has its own approved copy and per-recipient request key. Personas without a known delivered order are outside these two fixtures. The personal rehearsal keeps its original repeat-buyer route and records.
+
 ## Authorization and model boundary
 
 Staff passwords are salted and hashed. Expiring server-side sessions and role checks protect writes. Same-origin form checks protect staff submissions. `ml_staff_audit` records permission denials. Cross-campaign model prompts use masked questions and validated lookup descriptions. The model can suggest structured lookups, and MarketLane executes parameterized read-only queries with the chosen campaign and run IDs. The second model call can organize verified claims. It cannot invoke arbitrary SQL, approve or send. The guided route works with zero model calls.

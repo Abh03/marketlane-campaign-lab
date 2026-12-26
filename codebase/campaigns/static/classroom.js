@@ -59,6 +59,7 @@ form.addEventListener("submit", async (event) => {
   const sent = await perform("invite", {
     alias: document.getElementById("classroom-alias").value,
     email: document.getElementById("classroom-email").value,
+    group: document.getElementById("classroom-group").value,
     requested: document.getElementById("classroom-requested").checked,
   });
   if (sent) form.reset();
