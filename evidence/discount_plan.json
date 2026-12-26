@@ -1,0 +1,175 @@
+{
+  "experiment_id": "campaign-f0cc2d4874dd44cd99e27476d6962130-r1",
+  "plan_sha256": "1fba2275d47bd6e0f2c10561bb1ae8a6c8a3478563e0d95bba0beaf83a2d1c28",
+  "plan": {
+    "mode": "SIMULATED",
+    "name": "Pantry reminder with and without a discount (simulation)",
+    "seed": 73,
+    "counts": {
+      "A": 354,
+      "B": 354,
+      "CONTROL": 354,
+      "ROLLOUT": 118
+    },
+    "status": "REGISTERED",
+    "analysis": {
+      "method": "Two-sided Fisher exact tests, A vs CONTROL and B vs CONTROL, once at maturity.",
+      "sample_size": {
+        "method": "Normal approximation for planning one comparison",
+        "target_power": 0.8,
+        "approximate_power": 0.8351,
+        "recommended_per_arm": 326
+      },
+      "familywise_alpha": 0.05,
+      "alpha_per_comparison": 0.025,
+      "planned_control_rate": 0.02,
+      "minimum_lift_percentage_points": 5.0
+    },
+    "audience": {
+      "channel": "EMAIL",
+      "segment_id": "group_3",
+      "segment_run_id": "seg-a1da19949c073477"
+    },
+    "offer_id": "OF04-D10",
+    "objective": "Compare retained profit with and without a grocery discount on the same reminder.",
+    "guardrails": {
+      "maximum_opt_out_share_of_assigned_treatment": 0.02,
+      "minimum_contribution_difference_per_assigned_customer_inr": 0
+    },
+    "test_offer": {
+      "terms": {
+        "terms": "10% off eligible Grocery & Pantry baskets; min INR 500; max discount INR 200; classroom offer, not redeemable.",
+        "category": "Grocery & Pantry",
+        "offer_id": "OF04-D10",
+        "offer_type": "DISCOUNT",
+        "valid_from": "2025-01-01",
+        "valid_until": "2026-01-31",
+        "discount_pct": 0.1,
+        "min_basket_inr": 500.0,
+        "budget_limit_inr": 100000.0,
+        "discount_cap_inr": 200.0,
+        "shipping_subsidy_inr": 0.0
+      },
+      "budget_paise": 500000,
+      "stock_example": {
+        "sku": "SKU00025",
+        "as_of": "2026-01-01 00:00:00",
+        "stock_id": "STK-SKU00025",
+        "available_pieces": 1834
+      },
+      "historical_subsidy_paise": 0
+    },
+    "campaign_id": "f0cc2d48-74dd-44cd-99e2-7476d6962130",
+    "draft_sha256": "e8d3e99e8c8e9493eaffd612c3886fce790320efb28e4aecefe461ce61b88a4a",
+    "draft_source": {
+      "revision": 1,
+      "campaign_id": "f0cc2d48-74dd-44cd-99e2-7476d6962130",
+      "approved_sha256": "aa8ca2eee5887757aa51b95a0d4ee01a4ab7459540743edc7698ff0c55557b2d"
+    },
+    "lab_timezone": "Asia/Kolkata",
+    "discount_test": {
+      "sku": "SKU00025",
+      "offer_arm": "B",
+      "planning_power": 0.8,
+      "confidence_level": 0.95,
+      "maximum_opt_out_rate": 0.02,
+      "maximum_retained_drop_pp": 2,
+      "planning_minimum_per_arm": 1570,
+      "planning_contribution_sd_inr": 100,
+      "minimum_contribution_gain_inr": 10,
+      "extra_discount_purchase_chance": 0.025,
+      "minimum_contribution_vs_control_inr": 0
+    },
+    "eligible_as_of": "2026-01-05T10:00:00+05:30",
+    "excluded_count": 409,
+    "primary_metric": "Retained contribution in INR per assigned customer, B versus A, at refund maturity.",
+    "audience_sha256": "27d5b9079e66b6bc5c00f8313638092f5a1e563f2a85c95a06135e21fcea05b9",
+    "simulation_seed": 105,
+    "assignment_method": "Sort customer IDs, shuffle with the recorded seed, then allocate A, B, CONTROL and ROLLOUT.",
+    "campaign_revision": 1,
+    "simulation_policy": {
+      "email": {
+        "open": 0.3515418502202643,
+        "bounce": 0.05416666666666667,
+        "opt_out": 0.007929515418502203,
+        "angle_bonus": 0.014,
+        "category_bonus": 0.012,
+        "click_given_open": 0.2197159565580618,
+        "contact_cost_paise": 8,
+        "fatigue_per_contact": 0.15,
+        "incremental_purchase": 0.025,
+        "fatigue_lookback_days": 60,
+        "channel_mismatch_factor": 0.9,
+        "language_mismatch_factor": 0.75,
+        "off_preferred_hour_factor": 0.9
+      },
+      "return": {
+        "rate": 0.11458333333333333,
+        "type": "full",
+        "max_delay_days": 10,
+        "min_delay_days": 1
+      },
+      "organic": {
+        "base": 0.04,
+        "recent_order": 0.035,
+        "orders_90d_each": 0.01,
+        "max_orders_counted": 4,
+        "recent_session_each": 0.003,
+        "max_sessions_counted": 5
+      },
+      "purchase": {
+        "quantity": 1,
+        "discount_paise": 0,
+        "max_purchases_per_customer": 1
+      },
+      "historical_calibration": {
+        "mode": "OFFLINE_SYNTHETIC",
+        "rates": {
+          "open": {
+            "rate": 0.3515418502202643,
+            "numerator": 1197,
+            "denominator": 3405
+          },
+          "bounce": {
+            "rate": 0.05416666666666667,
+            "numerator": 195,
+            "denominator": 3600
+          },
+          "refund": {
+            "rate": 0.11458333333333333,
+            "numerator": 22,
+            "denominator": 192
+          },
+          "opt_out": {
+            "rate": 0.007929515418502203,
+            "numerator": 27,
+            "denominator": 3405
+          },
+          "click_given_open": {
+            "rate": 0.2197159565580618,
+            "numerator": 263,
+            "denominator": 1197
+          }
+        },
+        "source": "marketlane_campaigns.db",
+        "channel": "EMAIL",
+        "campaigns": 2,
+        "last_attempt": "2025-12-05 13:59:00",
+        "first_attempt": "2025-11-05 10:00:00",
+        "partial_refunds": 1,
+        "cutoff_exclusive": "2026-01-01 00:00:00",
+        "response_window_days": 7,
+        "refund_observation_days": 14,
+        "refunds_without_event_in_window": 0
+      }
+    },
+    "source_group_size": 1589,
+    "assignments_sha256": "8cfe5f402110fc03ea0760c59833e6a50431172ea7517a2d8f031ef785382c5f",
+    "simulation_version": "historical-email-simulator-v2",
+    "eligibility_rule_version": "email-lab-eligibility-v1",
+    "feature_cutoff_exclusive": "2026-01-01 00:00:00",
+    "simulation_policy_sha256": "e827218a0cfcce349164383c44861e0f0281106b86a805485e2109ebc3342bf3",
+    "purchase_window_end_exclusive": "2026-01-12T10:00:00+05:30",
+    "refund_maturity_end_exclusive": "2026-01-19T10:00:00+05:30"
+  }
+}

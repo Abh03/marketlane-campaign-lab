@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from psycopg.types.json import Jsonb
 
 from campaign_builder import CampaignConflict, campaign_state, lock_campaign
+from discount_test import RULES as DISCOUNT_RULES, planned_sample_size
 from draft_store import connect, lock_writes
 from evaluate_experiment import save_or_verify_evaluation
 from historical_rates import HISTORICAL_VERSION, historical_policy, measure_email_history
@@ -125,6 +126,8 @@ def freeze_plan(campaign, form, *, previous_plan=None):
              "objective": content["objective"], "mode": "SIMULATED", "audience": target, "offer_id": content["offer_id"],
              "variants": variants}
     offer = content.get("offer")
+    if content.get("discount_test"):
+        draft["discount_test"] = True
     plan = {
         "status": "REGISTERED", "campaign_id": campaign_id, "campaign_revision": revision,
         "name": content["name"], "mode": "SIMULATED", "objective": content["objective"], "audience": target,
@@ -146,6 +149,15 @@ def freeze_plan(campaign, form, *, previous_plan=None):
         "guardrails": {"minimum_contribution_difference_per_assigned_customer_inr": 0,
                        "maximum_opt_out_share_of_assigned_treatment": 0.02},
     }
+    if draft.get("discount_test"):
+        if not offer or offer["stock_example"]["available_pieces"] < 3 * per_arm:
+            raise ValueError("Use a matched item with enough stock to cover all assigned test customers.")
+        rules = previous_plan["discount_test"] if previous_plan else {
+            **DISCOUNT_RULES, "sku": offer["stock_example"]["sku"],
+            "planning_minimum_per_arm": planned_sample_size(DISCOUNT_RULES),
+        }
+        plan["discount_test"] = rules
+        plan["primary_metric"] = "Retained contribution in INR per assigned customer, B versus A, at refund maturity."
     if previous_plan is not None:
         version, frozen_policy = simulation_policy(previous_plan)
         plan.update(simulation_version=version, simulation_policy_sha256=digest(frozen_policy))

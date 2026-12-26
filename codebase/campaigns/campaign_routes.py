@@ -236,7 +236,8 @@ def install_campaign_routes(app, templates, *, provider=None, meter=True):
         if not saved:
             raise HTTPException(404, "Campaign not found.")
         content = saved["content"]
-        values = dict(content, budget=f"{content['budget_paise'] / 100:.2f}" if content["offer"] else "")
+        values = dict(content, budget=f"{content['budget_paise'] / 100:.2f}" if content["offer"] else "",
+                      offer_scope="discount_test" if content.get("discount_test") else "shared")
         for arm, copy in content["variants"].items():
             values[f"subject_{arm}"] = copy["subject"]
             values[f"body_{arm}"] = copy["draft_body"]

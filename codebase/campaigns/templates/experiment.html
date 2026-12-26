@@ -35,14 +35,19 @@
           {% endfor %}
         </dl>
         <p class="helper">Purchases recorded from {{ milestones.eligible_as_of }} to {{ milestones.purchase_window_end_exclusive }}. Refunds counted up to {{ milestones.refund_maturity_end_exclusive }}. All times in {{ plan.lab_timezone }}.</p>
-        {% if plan.analysis.sample_size %}
+        {% if plan.discount_test %}
+        {% set discount = plan.discount_test %}
+        <p class="helper">Primary measure: retained contribution per assigned customer. Only B gets offer {{ plan.offer_id }}. B must earn at least ₹{{ discount.minimum_contribution_gain_inr }} more than A per person, with a {{ '%g' | format(discount.confidence_level * 100) }}% interval above zero and no contribution loss versus control.</p>
+        <p class="helper">B's retained-buyer rate can fall at most {{ discount.maximum_retained_drop_pp }} percentage points below A. Its opt-out rate must stay at or below {{ '%g' | format(discount.maximum_opt_out_rate * 100) }}%. The model assumes the discount adds {{ '%g' | format(discount.extra_discount_purchase_chance * 100) }} percentage points of purchase chance before customer adjustments.</p>
+        {% if plan.counts.A < discount.planning_minimum_per_arm %}<p class="rollout-summary">Exploratory simulation. This test has {{ plan.counts.A }} per arm against a planning target of {{ discount.planning_minimum_per_arm }}.</p>{% endif %}
+        {% elif plan.analysis.sample_size %}
         {% set size = plan.analysis.sample_size %}
         <p class="helper">{{ group_names[plan.audience.segment_id] }} · {{ plan.excluded_count }} excluded before assignment. Plan assumes {{ '%g' | format(plan.analysis.planned_control_rate * 100) }}% retained buyers without email and tests for a {{ '%g' | format(plan.analysis.minimum_lift_percentage_points) }}-point improvement.</p>
         <p class="helper">{{ plan.counts.A }} per test group. About {{ size.recommended_per_arm }} per group would give an 80% chance of detecting that improvement in one comparison under these assumptions.</p>
         {% if plan.counts.A < size.recommended_per_arm %}<p class="rollout-summary">This test has fewer customers than the planning target. An inconclusive result is possible even if the assumed improvement exists.</p>{% endif %}
+        {% endif %}
         {% if can_simulate and not report %}
           <form class="experiment-run" method="post" action="/campaigns/experiments/{{ experiment_id }}/simulate"><button class="button primary" type="submit">Run saved simulation</button></form>
-        {% endif %}
         {% endif %}
       </section>
       {% if plan.simulation_policy and plan.simulation_policy.historical_calibration %}
@@ -121,14 +126,26 @@
         </div>
         {% elif report.rollout_status == "HOLD" %}
         <h2 id="rollout-heading">Rollout on hold</h2>
-        <p class="rollout-summary">Neither email cleared every registered check. The {{ report.rollout_reserve }} reserve customers remain untouched.</p>
+        <p class="rollout-summary">{{ "The discount did not clear every registered check." if report.discount_comparison else "Neither email cleared every registered check." }} The {{ report.rollout_reserve }} reserve customers remain untouched.</p>
         <p class="helper">Next step: use the checks below to improve the draft or plan a new test.</p>
         {% else %}
         <h2 id="rollout-heading">Rollout pending approval</h2>
         <p class="rollout-summary">{{ report.qualifying_variants | join(' and ') }} cleared the checks. An approver can review the simulated rollout for {{ report.rollout_reserve }} reserve customers.</p>
         {% endif %}
         {% if rollout_workspace %}<p><a class="discrete-link" href="/campaigns/rollout/{{ experiment_id }}">Open simulated rollout workspace</a></p>{% endif %}
-        <div class="variant-grid">
+        {% if report.discount_comparison %}
+        {% set matched = report.discount_comparison %}
+        <div class="decision-card">
+          <h3>Discount versus the same reminder</h3>
+          <ul class="decision-checks">
+            <li><strong>{{ "Pass" if matched.checks.practical_profit else "Missed" }}</strong> · {{ '%+.2f' | format(matched.contribution_gain_inr) }} INR per assigned customer versus A</li>
+            <li><strong>{{ "Pass" if matched.checks.profit_evidence else "Missed" }}</strong> · {% if matched.contribution_interval_inr %}95% interval {{ '%+.2f' | format(matched.contribution_interval_inr[0]) }} to {{ '%+.2f' | format(matched.contribution_interval_inr[1]) }} INR{% else %}Interval unavailable{% endif %}</li>
+            <li><strong>{{ "Pass" if matched.checks.profit_vs_control else "Missed" }}</strong> · {{ '%+.2f' | format(matched.contribution_vs_control_inr) }} INR per assigned customer versus no email</li>
+            <li><strong>{{ "Pass" if matched.checks.retained_buyers else "Missed" }}</strong> · {{ '%+.2f' | format(matched.retained_difference_pp) }} percentage points in retained buyers versus A</li>
+            <li><strong>{{ "Pass" if matched.checks.opt_outs else "Missed" }}</strong> · {{ '%.2f' | format(report.arm_metrics.B.opt_out_rate * 100) }}% B opt-outs</li>
+          </ul>
+        </div>
+        {% else %}<div class="variant-grid">
           {% for arm, result in report.comparisons_vs_control.items() | sort %}
           <div class="decision-card">
             <h3>{{ arm }} · {{ labels[arm] }}</h3>
@@ -140,7 +157,7 @@
             </ul>
           </div>
           {% endfor %}
-        </div>
+        </div>{% endif %}
       </section>
       {% elif gate %}
       <section class="panel results-section" aria-labelledby="evaluation-status">

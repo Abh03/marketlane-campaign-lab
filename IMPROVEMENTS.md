@@ -9,6 +9,7 @@
 - [x] ~~Route classroom fixtures to both selected groups and check eligibility and retries with a simulated provider.~~
 - [x] ~~Check public pricing, usage and forecast calculations and prepare the editable peer-review draft.~~
 - [x] ~~Make the verifier work from a fresh checkout and an empty database without an API key. Check a hold and an approved simulated rollout on every run.~~
+- [x] ~~Test the same reminder with and without a discount. Freeze the sample size, profit rule and safety checks before running it.~~
 
 ## Required for submission
 
@@ -18,7 +19,6 @@
 
 ## Optional improvements
 
-- [ ] Test a distinct business question, such as one reminder with and without a discount. Pre-register the sample size, profit rule and safety checks.
 - [ ] Compare AI providers on the same saved questions and report accuracy, latency and cost over a wider sample.
 - [ ] Put opt-out, budget pressure and restart in one combined regression scenario for the demo.
 

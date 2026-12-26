@@ -139,10 +139,16 @@ def validate_message(subject, body, arm):
 
 
 def draft_snapshot(form, source=None):
+    offer_scope = form.get("offer_scope", "shared")
+    if offer_scope not in {"shared", "discount_test"}:
+        raise ValueError("Choose how to apply the catalog offer.")
+    discount_test = offer_scope == "discount_test"
     with source_snapshot(source or SOURCE) as lab:
         audience = audience_snapshot(lab, form.get("group_id", ""))
         offer_id = form.get("offer_id", "")
         offer = offer_snapshot(lab, offer_id, audience["starts_at"]) if offer_id else None
+    if discount_test and not offer:
+        raise ValueError("Choose a catalog discount for email B.")
     raw_budget = form.get("budget", "").strip()
     if raw_budget and not re.fullmatch(r"\d{1,9}(?:\.\d{1,2})?", raw_budget, re.ASCII):
         raise ValueError("Enter a budget in INR with up to two decimal places.")
@@ -158,17 +164,22 @@ def draft_snapshot(form, source=None):
     variants = {}
     for arm in ("A", "B"):
         subject, body = validate_message(form.get(f"subject_{arm}", ""), form.get(f"body_{arm}", ""), arm)
-        rendered = f"{body} {terms_line(offer['terms'])}" if offer else body
+        rendered = f"{body} {terms_line(offer['terms'])}" if offer and (not discount_test or arm == "B") else body
         if len(rendered) > 240:
             raise ValueError(f"Shorten variant {arm} so the body and catalog terms fit in 240 characters.")
         variants[arm] = {"subject": subject, "body": rendered, "draft_body": body}
-    if any(variants["A"][field].casefold() == variants["B"][field].casefold() for field in ("subject", "draft_body")):
+    base_fields = ("subject", "draft_body")
+    if discount_test and any(variants["A"][field] != variants["B"][field] for field in base_fields):
+        raise ValueError("Use the exact same subject and reminder body for A and B in a discount test.")
+    if not discount_test and any(variants["A"][field].casefold() == variants["B"][field].casefold() for field in base_fields):
         raise ValueError("Give A and B different subjects and bodies.")
     content = {"name": clean_text(form.get("name", ""), "a campaign name", 80),
                "objective": clean_text(form.get("objective", ""), "an objective", 240),
                "mode": "SIMULATED", "channel": "EMAIL", "group_id": audience["group_id"],
                "segment_run_id": audience["segment_run_id"], "offer_id": offer_id or None,
                "offer": offer, "budget_paise": budget, "variants": variants}
+    if discount_test:
+        content["discount_test"] = True
     return content, audience
 
 

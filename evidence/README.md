@@ -9,6 +9,7 @@ This is an editable draft. The 26 December 2026 export checks the saved experime
 | [Scenario results](scenario_results.csv) | All 24 official outcomes, reproducible checks, actual results and documented limitations |
 | [Experiment plan](experiment_plan.md) and [frozen records](frozen_plans.json) | Design, windows, rules, arm sizes, stored hashes and approved copy |
 | [Experiment results](experiment_results.csv) | Separate simulated experiment rows, retained purchases, margin, confidence interval, failed checks and hold decisions |
+| [Matched reminder and discount experiment](discount_experiment.md) | Separate preregistered profit and safety comparison, saved results, and exact replay steps |
 | [Traces](trace.jsonl) | 24 fresh guided queries, archived real provider question traces, explicitly labelled model fixtures and bounded provider usage metadata |
 | [Model usage](model_usage.csv) | Per-call ledger and separately labelled question-level observations. Question traces may overlap the ledger, so use the ledger rows for totals. A blank field means the source did not report it. |
 | [Benchmark measurements](benchmark_measurements.json), [verified cost inputs](cost_verification.json) and [cost projections](cost_notes.md) | Measured replay and query latency, checked public rates and separately labelled monthly estimates |

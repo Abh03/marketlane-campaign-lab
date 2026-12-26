@@ -60,6 +60,8 @@ def frozen_message(experiment, variant):
         raise ValueError("The registered plan and draft must agree on the frozen offer.")
     if offer and (set(offer) != {"sku", "terms"} or offer["terms"]["offer_id"] != plan["offer_id"]):
         raise ValueError("The registered offer requires a SKU and matching catalog terms.")
+    if plan.get("discount_test") and variant != plan["discount_test"]["offer_arm"]:
+        offer = None
     if "personalization" in draft:
         preview = render_preview({"customer_id": "", "top_categories": "", "top_order_count": 0}, draft)
         message = {field: preview[f"{variant}_{field}"] for field in ("subject", "body")}

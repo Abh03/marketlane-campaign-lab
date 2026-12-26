@@ -77,6 +77,8 @@ def choices(db):
         aliases = (group, GROUP_NAMES[group], re.sub(r"\s+\([^)]*\)$", "", plan["name"]))
         if demo:
             aliases += ("rollout demo", "rollout walkthrough", "demo fixture")
+        elif plan.get("discount_test"):
+            aliases += ("discount test", "discount experiment")
         elif group == "group_3":
             aliases += ("less recent buyers", "less recent buyer test", "less recent buyer campaign", "second experiment")
         rows.append(CampaignChoice(row["experiment_id"], f"{plan['name']} · Revision {row['revision']}",
@@ -182,6 +184,20 @@ def decision_record(campaign, ref, report, arm, sources):
     else:
         finding = f"kept all {report['rollout_reserve']} reserve customers on hold"
     values = [("Evaluation", report["rollout_status"]), ("Reserve customers", report["rollout_reserve"])]
+    if result := report.get("discount_comparison"):
+        gain = result["contribution_gain_inr"]
+        interval = result["contribution_interval_inr"]
+        labels = {"practical_profit": "the minimum profit improvement versus the same reminder",
+                  "profit_evidence": "the profit uncertainty check", "profit_vs_control": "the profit floor versus no email",
+                  "retained_buyers": "the retained-buyer safeguard", "opt_outs": "the opt-out cap"}
+        failed = ", ".join(labels[key] for key in result["failed_checks"])
+        outcome = f"missed {failed}" if failed else "passed all registered profit and safety checks"
+        values.extend([("B minus A contribution per assigned customer", f"{gain:+.2f} INR"),
+                       ("95% profit interval", f"{interval[0]:+.2f} to {interval[1]:+.2f} INR" if interval else "Unavailable"),
+                       ("Profit and safety checks", outcome)])
+        return make_record(campaign, ref, "Rollout decision", f"the evaluation for {{campaign}} {finding}; "
+                           f"B changed contribution by {gain:+.2f} INR per assigned customer versus A and {outcome}",
+                           values, sources)
     notes = []
     analysis = report["registered_rules"]["analysis"]
     guardrails = report["registered_rules"]["guardrails"]

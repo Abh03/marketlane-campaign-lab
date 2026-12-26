@@ -26,6 +26,7 @@ from verify_scenario_fixtures import fixture_database
 PATH = "/questions/campaigns"
 VIEWER = {"username": "fixture-viewer", "role": "VIEWER"}
 QUESTION = "Why did variant B stay on hold in both experiments?"
+ORIGINAL_PAIR = {"campaign": EXPERIMENT_ID, "compare_to": GROUP3}
 
 
 def request_plan(tool, metric, arm="", scopes=("c1", "c2"), comparison=""):
@@ -99,7 +100,15 @@ def check_role_gate(url):
 
 def check_answers(url, campaigns, reports, demo, delivery):
     original, less_recent = reports[EXPERIMENT_ID], reports[GROUP3]
-    assert [row.experiment_id for row in select_campaigns(QUESTION, campaigns)] == [EXPERIMENT_ID, GROUP3]
+    selected = select_campaigns(QUESTION, campaigns, (EXPERIMENT_ID, GROUP3))
+    assert [row.experiment_id for row in selected] == [EXPERIMENT_ID, GROUP3]
+    if sum(not row.demo for row in campaigns) > 2:
+        try:
+            select_campaigns(QUESTION, campaigns)
+        except QuestionScope as error:
+            assert "Choose the two saved experiments" in str(error)
+        else:
+            raise AssertionError("An unspecified comparison silently picked two out of several experiments.")
     copies = [replace(campaigns[0], aliases=("spring test",)), replace(campaigns[-1], aliases=("spring test",))]
     try:
         select_campaigns("How did spring test do?", copies)
@@ -110,7 +119,7 @@ def check_answers(url, campaigns, reports, demo, delivery):
     with patch("campaign_question_routes.actor_for", return_value=VIEWER):
         provider = ScriptedProvider(request_plan("decision", "status", "B"),
                                     {"paragraphs": ["The saved records show that [[F1]], while [[F2]]."]})
-        response = test_client(url, provider).post(PATH, data={"question": QUESTION, "provider": "groq"})
+        response = test_client(url, provider).post(PATH, data={**ORIGINAL_PAIR, "question": QUESTION, "provider": "groq"})
         assert response.status_code == 200 and response.headers["X-MarketLane-Model-Calls"] == "2", response.text
         assert "Written from checked facts" in response.text and "The saved records show that" in response.text
         assert 'marketlane_question_provider=groq' in response.headers["set-cookie"]
@@ -129,7 +138,8 @@ def check_answers(url, campaigns, reports, demo, delivery):
         plan = request_plan("results", "retained", "B", comparison="retained")
         plan["lookups"] += request_plan("simulation_activity", "bounce_rate", "B")["lookups"]
         client = test_client(url, ScriptedProvider(plan))
-        result = client.post(PATH, data={"question": "Compare variant B’s retained buyers and bounces in both experiments."})
+        result = client.post(PATH, data={**ORIGINAL_PAIR,
+                            "question": "Compare variant B’s retained buyers and bounces in both experiments."})
         assert result.status_code == 200 and result.text.count("data-campaign-run=") == 4
         assert "highest recorded retained buyer rate" in result.text
 
@@ -175,7 +185,7 @@ def check_answers(url, campaigns, reports, demo, delivery):
         for invalid in ({"paragraphs": ["B will definitely win next month because [[F1]]. [[F2]]."]},
                         {"paragraphs": ["[[F1]], while [[F1]]."]}, "outage"):
             bad_writer = test_client(url, ScriptedProvider(request_plan("decision", "status", "B"), invalid))
-            result = bad_writer.post(PATH, data={"question": QUESTION})
+            result = bad_writer.post(PATH, data={**ORIGINAL_PAIR, "question": QUESTION})
             assert "Showing the checked facts" in result.text and "Written from checked facts" not in result.text
             assert original["run_id"] in result.text and less_recent["run_id"] in result.text
             assert "definitely win" not in result.text
@@ -185,7 +195,7 @@ def check_answers(url, campaigns, reports, demo, delivery):
 
 def verify_live(url, provider, reports):
     with patch("campaign_question_routes.actor_for", return_value=VIEWER):
-        response = test_client(url, meter=True).post(PATH, data={"question": QUESTION, "provider": provider})
+        response = test_client(url, meter=True).post(PATH, data={**ORIGINAL_PAIR, "question": QUESTION, "provider": provider})
     success = (response.status_code == 200 and response.headers.get("X-MarketLane-Model-Calls") == "2"
                and "Written from checked facts" in response.text and all(row["run_id"] in response.text for row in reports.values())
                and "0.0299" in response.text and "4.80" in response.text)

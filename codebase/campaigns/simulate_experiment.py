@@ -161,6 +161,8 @@ def probabilities(inputs, start_hour, *, policy=POLICY):
     )
     lift = email["incremental_purchase"] + email["category_bonus"] * bool(inputs["category"])
     lift += email["angle_bonus"] * angle_matches
+    if "discount_purchase_bonus" in inputs:
+        lift += inputs["discount_purchase_bonus"]
     can_send = inputs["can_send"]
     result = {
         "organic_purchase": baseline, "bounce_if_attempted": email["bounce"] if can_send else 0,
@@ -193,7 +195,7 @@ def redeem_offer(offer, item, when):
 
 
 def simulate_customer(assignment, inputs, products, start, end, seed, *, experiment_id=EXPERIMENT_ID, offer=None,
-                      policy=POLICY):
+                      policy=POLICY, matched_item=None):
     customer_id = assignment["customer_id"]
     chance = probabilities(inputs, start.hour, policy=policy)
     window_minutes = int((end - start).total_seconds() / 60)
@@ -213,6 +215,7 @@ def simulate_customer(assignment, inputs, products, start, end, seed, *, experim
         return row["event_id"]
 
     induced = False
+    delivery_at = opt_out_at = None
     if assignment["arm"] in {"A", "B"}:
         if not inputs["can_send"]:
             event("SEND_BLOCKED", start, {"reason": "failed lab eligibility recheck"})
@@ -221,25 +224,32 @@ def simulate_customer(assignment, inputs, products, start, end, seed, *, experim
             if rng("bounce").random() < chance["bounce_if_attempted"]:
                 event("BOUNCED", start + timedelta(minutes=1), {})
             else:
-                event("DELIVERED", start + timedelta(minutes=1), {})
+                delivery_at = start + timedelta(minutes=1)
+                event("DELIVERED", delivery_at, {})
                 if rng("open").random() < chance["open_if_delivered"]:
                     event("OPENED", start + timedelta(minutes=60), {})
                     if rng("click").random() < chance["click_if_opened"]:
                         event("CLICKED", start + timedelta(minutes=65), {})
                 opted_out = rng("opt-out").random() < chance["opt_out_if_delivered"]
                 if opted_out:
-                    event("OPTED_OUT", start + timedelta(hours=8), {})
+                    opt_out_at = start + timedelta(hours=8)
+                    event("OPTED_OUT", opt_out_at, {})
                 induced = not opted_out and rng("incremental").random() < chance["extra_purchase_if_delivered"]
 
     organic = rng("organic").random() < chance["organic_purchase"]
     if organic or induced:
         earliest = 0 if organic else 9 * 60
         when = start + timedelta(minutes=rng("purchase-time").randrange(earliest, window_minutes))
-        matching = [p for p in products if p["category"] == inputs["category"]]
-        if offer and induced and not organic:
-            matching = [p for p in products if p["sku"] == offer["sku"]]
-        item = rng("item").choice(matching or products)
-        discount, shipping = (redeem_offer(offer, item, when) if not organic else (0, 0))
+        if matched_item is None:
+            matching = [p for p in products if p["category"] == inputs["category"]]
+            if offer and induced and not organic:
+                matching = [p for p in products if p["sku"] == offer["sku"]]
+            item = rng("item").choice(matching or products)
+            can_redeem = not organic
+        else:
+            item = matched_item
+            can_redeem = delivery_at is not None and delivery_at < when and (opt_out_at is None or when < opt_out_at)
+        discount, shipping = (redeem_offer(offer, item, when) if can_redeem else (0, 0))
         purchase = event("PURCHASED", when, {
             "origin": "organic" if organic else "modeled_email_effect",
             "sku": item["sku"], "quantity": policy["purchase"]["quantity"],
@@ -273,6 +283,8 @@ def simulate(experiment, assignments, source, seed, *, policy=None):
         stock = approved_offer["stock_example"]
         offer = {"terms": approved_offer["terms"], "sku": stock["sku"],
                  "units": stock["available_pieces"], "budget_paise": approved_offer["budget_paise"]}
+    discount_test = plan.get("discount_test")
+    matched_item = next(item for item in products if item["sku"] == discount_test["sku"]) if discount_test else None
     traces, events = [], []
     for assignment in sorted(assignments, key=lambda row: row["customer_id"]):
         customer_id, arm = assignment["customer_id"], assignment["arm"]
@@ -285,11 +297,17 @@ def simulate(experiment, assignments, source, seed, *, policy=None):
             "orders_90d": int(profile["delivered_orders_90d"]), "sessions_90d": int(profile["sessions_90d"]),
             "language": language, "channel_preference": channel, "preferred_hour": hour,
             "prior_emails": recent_sends.get(customer_id, 0), "category": assignment["category"],
-            "angle": message_angle(templates[arm]) if arm in templates else "none",
+            "angle": message_angle(templates["A" if discount_test else arm]) if arm in templates else "none",
             "can_send": arm in templates and customer_id in dispatchable,
         }
+        arm_offer = offer
+        if discount_test:
+            arm_offer = offer if arm == discount_test["offer_arm"] else None
+            if arm_offer:
+                inputs["discount_purchase_bonus"] = discount_test["extra_discount_purchase_chance"]
         trace, customer_events = simulate_customer(assignment, inputs, products, start, end, seed,
-                                                   experiment_id=experiment_id, offer=offer, policy=policy)
+                                                   experiment_id=experiment_id, offer=arm_offer, policy=policy,
+                                                   matched_item=matched_item)
         traces.append(trace)
         events.extend(customer_events)
     return traces, sorted(events, key=lambda row: (row["occurred_at"], row["event_id"]))
@@ -309,6 +327,9 @@ def check_results(plan, assignments, traces, events):
     start = datetime.fromisoformat(plan["eligible_as_of"])
     end = datetime.fromisoformat(plan["purchase_window_end_exclusive"])
     seen = {}
+    discount_test = plan.get("discount_test")
+    deliverable = set()
+    redemptions = subsidy = 0
     for row in events:
         kind, when = row["event_type"], datetime.fromisoformat(row["occurred_at"])
         customer_id = row["customer_id"]
@@ -319,6 +340,26 @@ def check_results(plan, assignments, traces, events):
         if kind == "PURCHASED" and (when >= end or
                 (arms[customer_id] == "CONTROL" and row["details"]["origin"] != "organic")):
             raise ValueError("Purchase is outside its window or invalid for control.")
+        if discount_test:
+            if kind == "DELIVERED":
+                deliverable.add(customer_id)
+            elif kind == "OPTED_OUT":
+                deliverable.discard(customer_id)
+            elif kind == "PURCHASED":
+                details = row["details"]
+                if details["sku"] != discount_test["sku"]:
+                    raise ValueError("A discount comparison must use one matched item.")
+                amount = details["discount_paise"] + details.get("shipping_subsidy_paise", 0)
+                if amount or details.get("offer_id"):
+                    terms = plan["test_offer"]["terms"]
+                    if (arms[customer_id] != discount_test["offer_arm"] or customer_id not in deliverable
+                            or details.get("offer_id") != terms["offer_id"]
+                            or details["gross_paise"] < in_paise(terms["min_basket_inr"])
+                            or not terms["valid_from"] <= when.astimezone(start.tzinfo).date().isoformat() <= terms["valid_until"]
+                            or not 0 < amount <= in_paise(terms["discount_cap_inr"] + terms["shipping_subsidy_inr"])):
+                        raise ValueError("Unexpected redemption outside the approved discount treatment.")
+                    redemptions += 1
+                    subsidy += amount
         if kind == "REFUNDED":
             purchase = seen.get(row["purchase_event_id"])
             if (not purchase or purchase["event_type"] != "PURCHASED"
@@ -327,6 +368,9 @@ def check_results(plan, assignments, traces, events):
                     purchase["details"]["gross_paise"] - purchase["details"]["discount_paise"]):
                 raise ValueError("Refund must follow a matching purchase and stay within its receipts.")
         seen[row["event_id"]] = row
+    if discount_test and (redemptions > plan["test_offer"]["stock_example"]["available_pieces"]
+                          or subsidy > plan["test_offer"]["budget_paise"]):
+        raise ValueError("Discount redemptions exceed the frozen stock or subsidy budget.")
 
 
 def persist(url, run_id, seed, input_hash, traces, events, *, outcomes_through_exclusive, experiment_id=EXPERIMENT_ID,

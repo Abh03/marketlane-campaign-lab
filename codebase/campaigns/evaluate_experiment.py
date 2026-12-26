@@ -12,6 +12,7 @@ from psycopg.types.json import Jsonb
 from scipy.stats import fisher_exact, norm
 
 from draft_store import connect, database_url, lock_writes
+from discount_test import compare_discount
 from register_experiment import AllocationMismatch, digest, read_experiment, verify
 from simulate_experiment import BASELINE_RUN, check_results, read_saved_results
 
@@ -69,7 +70,7 @@ def checked_run(db, experiment, run_id):
     return run, assignments, events
 
 
-def aggregate(plan, assignments, events):
+def aggregate(plan, assignments, events, *, customer_contribution=None):
     maturity = datetime.fromisoformat(plan["refund_maturity_end_exclusive"])
     arms = {row["customer_id"]: row["arm"] for row in assignments if row["arm"] in TEST_ARMS}
     members = Counter(arms.values())
@@ -77,6 +78,7 @@ def aggregate(plan, assignments, events):
     purchases = {}
     refunds = defaultdict(int)
     opt_outs = set()
+    contribution = customer_contribution if customer_contribution is not None else Counter()
 
     for event in events:
         kind = event["event_type"]
@@ -89,18 +91,18 @@ def aggregate(plan, assignments, events):
         if kind == "PURCHASED":
             receipts = amounts["gross_paise"] - amounts["discount_paise"]
             purchases[event["event_id"]] = (event["customer_id"], receipts)
-            totals[arm]["contribution_paise"] += receipts - amounts["cogs_paise"] - amounts["fulfilment_paise"]
+            contribution[event["customer_id"]] += receipts - amounts["cogs_paise"] - amounts["fulfilment_paise"]
         elif kind == "REFUNDED":
             purchase_id = event["purchase_event_id"]
             refunds[purchase_id] += amounts["refund_paise"]
             if refunds[purchase_id] > purchases[purchase_id][1]:
                 raise ValueError("Refunds exceed the purchase receipts.")
             totals[arm]["refunds"] += 1
-            totals[arm]["contribution_paise"] += (
+            contribution[event["customer_id"]] += (
                 amounts["recovered_cogs_paise"] - amounts["refund_paise"] - amounts["return_handling_paise"]
             )
         elif kind == "EMAIL_ATTEMPTED":
-            totals[arm]["contribution_paise"] -= amounts["cost_paise"]
+            contribution[event["customer_id"]] -= amounts["cost_paise"]
         elif kind == "OPTED_OUT":
             opt_outs.add(event["customer_id"])
 
@@ -110,6 +112,8 @@ def aggregate(plan, assignments, events):
     bought_by_arm = Counter(arms[customer] for customer in buyers)
     retained_by_arm = Counter(arms[customer] for customer in retained)
     opt_outs_by_arm = Counter(arms[customer] for customer in opt_outs)
+    for customer, paise in contribution.items():
+        totals[arms[customer]]["contribution_paise"] += paise
     return {
         arm: {
             "assigned": members[arm], "buyers": bought_by_arm[arm], "retained_buyers": retained_by_arm[arm],
@@ -175,13 +179,19 @@ def compare(treatment, control, analysis, guardrails):
 
 
 def evaluate_outcomes(plan, assignments, events):
-    metrics = aggregate(plan, assignments, events)
+    contribution = Counter()
+    metrics = aggregate(plan, assignments, events, customer_contribution=contribution)
     comparisons = {arm: compare(metrics[arm], metrics["CONTROL"], plan["analysis"], plan["guardrails"])
                    for arm in ("A", "B")}
     candidates = [arm for arm, result in comparisons.items() if result["decision"] == "QUALIFIES_FOR_APPROVAL"]
+    discount = {}
+    if rules := plan.get("discount_test"):
+        comparison = compare_discount(rules, metrics, assignments, contribution)
+        candidates = [] if comparison["failed_checks"] else [rules["offer_arm"]]
+        discount = {"discount_comparison": comparison}
     return {"arm_metrics": metrics, "comparisons_vs_control": comparisons, "qualifying_variants": candidates,
             "rollout_reserve": plan["counts"]["ROLLOUT"],
-            "rollout_status": "PENDING_HUMAN_APPROVAL" if candidates else "HOLD"}
+            "rollout_status": "PENDING_HUMAN_APPROVAL" if candidates else "HOLD", **discount}
 
 
 def evaluate(db, run_id):
@@ -199,6 +209,7 @@ def evaluate(db, run_id):
         "plan_sha256": digest(plan), "maturity_exclusive": plan["refund_maturity_end_exclusive"],
         "registered_rules": {
             "analysis": plan["analysis"], "guardrails": plan["guardrails"],
+            **({"discount_test": plan["discount_test"]} if plan.get("discount_test") else {}),
         },
         **evaluate_outcomes(plan, assignments, events),
     }

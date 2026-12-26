@@ -250,6 +250,9 @@ def create_app(url=None, legacy=LEGACY_DB, provider: AIProvider | None = None, *
             for arm in ("A", "B"):
                 variant = experiment["draft_snapshot"]["variants"][arm]
                 labels[arm] = f'{variant["theme"]} email' if "theme" in variant else variant["subject"]
+            if plan.get("discount_test"):
+                labels["A"] = "Reminder without discount"
+                labels["B"] = "Same reminder with discount"
             for key in ("eligible_as_of", "purchase_window_end_exclusive", "refund_maturity_end_exclusive"):
                 milestones[key] = datetime.fromisoformat(plan[key]).strftime("%d %b %Y, %H:%M")
         return templates.TemplateResponse(request=request, name="experiment.html", context={
