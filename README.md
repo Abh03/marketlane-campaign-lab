@@ -11,6 +11,6 @@ Editable IIT Madras Agentic AI capstone draft, ready for peer review. Team name,
 | [Evidence index](evidence/README.md) | Recorded results, traces, cost work and live integration evidence |
 | [Pending before submission](PENDING.md) | Items to close before submitting the final ZIP |
 
-The private GitHub repository is the draft workspace. The official hand-in is a separate ZIP after review. The student pack excerpts and SQLite snapshot retain their original provenance.
+This repository is the peer-review draft. The official hand-in is a separate ZIP after review. The student pack excerpts and SQLite snapshot retain their original provenance.
 
 For peer review, try the clean setup and trace one hold decision from the results screen to its stored evidence. The [pending list](PENDING.md) identifies the items still open for the final hand-in.
