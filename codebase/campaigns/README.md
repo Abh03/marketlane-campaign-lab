@@ -34,8 +34,12 @@ Open [Campaigns](http://127.0.0.1:8771/campaigns). The campaign list and detail 
 
 ## Repeat the clean-start check
 
-With the development PostgreSQL server running, open a separate shell in the project root. Use the normal local project connection, which has the two saved experiments, as the reference connection. Its account needs permission to create and drop a database. The verifier creates its own disposable database and group output, starts the dashboard twice, and checks the reference holds and classroom records before and after. It tests simulated rollout using the new campaign if it qualifies, or a clearly labelled rollout example if it stays on hold. Use `--live-ai` to additionally test the configured model.
+From a fresh checkout, install the dashboard dependencies and set `MARKETLANE_DATABASE_URL` to a local PostgreSQL connection. An empty database or the server's `postgres` maintenance database is sufficient. Use a role with `CREATEDB` permission. The verifier creates and removes its own temporary database, rebuilds groups from the student pack and starts the dashboard twice. It creates its own staff accounts. No existing MarketLane records, API key or Codex sign-in are needed.
+
+The verifier runs both cases every time. A small two-per-arm experiment stays on HOLD and rejects rollout approval. A separate labelled qualifying fixture is approved, saves a reservation, and resumes after the dashboard restarts. It records three simulated attempts and seven budget blocks, then confirms that a retry adds no receipts. The verifier also checks a guided answer against the saved hold and verifies that no model attempts or classroom records were created.
 
 ```powershell
 & 'codebase/campaigns/runtime/clean-venv/Scripts/python.exe' -B -X utf8 codebase/campaigns/verify_clean_start.py
 ```
+
+Use `--live-ai` only if you also want to exercise the configured model for draft suggestions.

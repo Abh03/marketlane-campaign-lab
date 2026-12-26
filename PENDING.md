@@ -1,6 +1,7 @@
 # Before the final submission
 
 - [x] Verified classroom routing for both selected groups with separate approved copy, checked consent and duplicate-proof retry behavior using a simulated provider.
+- [x] Verify a hold and an approved simulated rollout from a clean checkout with an empty local PostgreSQL database and no API key.
 - [ ] Run the deferred live peer demonstration after approval. Register at least two verified, opted-in classmates from other teams, with test personas representing both selected groups. Save redacted provider evidence and a real recipient action. The personal-inbox rehearsal is already documented.
 - [x] Check published rates, stored usage and projection arithmetic for peer review. See [cost notes](evidence/cost_notes.md).
 - [ ] Reconcile the actual project cash spend and account allowances from billing records. If we include a promotional production quote, confirm the paid contact tier. Keep the projections separate from actual spend.

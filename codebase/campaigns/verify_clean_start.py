@@ -8,13 +8,12 @@ import secrets
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
-from datetime import datetime
+from contextlib import ExitStack, contextmanager
 from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import httpx
 import psycopg
@@ -23,8 +22,9 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from draft_store import connect, database_url
 from inspect_beauty_audience import SOURCE
+from rollout import EMAIL_COST
+from rollout_routes import DEMO_ID
 from staff import ROLES, create_account
-from verify_dashboard_rollout import held_state
 from verify_hosted_postgres import local_port
 
 
@@ -61,7 +61,7 @@ def form_fields(page, keys):
 @contextmanager
 def fresh_database(base):
     fields = conninfo_to_dict(base)
-    if fields.get("host") not in {"localhost", "127.0.0.1", "::1"} or fields.get("hostaddr"):
+    if fields.get("host") not in {"localhost", "127.0.0.1", "::1"} or fields.get("hostaddr") or fields.get("service"):
         raise ValueError("The clean-start check needs a local PostgreSQL account with CREATE DATABASE access.")
     name = f"ml_clean_start_{uuid4().hex}"
     with psycopg.connect(base, autocommit=True) as admin:
@@ -102,14 +102,16 @@ def dashboard_process(port, env, log_path):
                 process.wait(timeout=5)
 
 
-def staff_clients(origin, password):
-    clients = {}
-    for role in ROLES:
-        client = httpx.Client(base_url=origin, headers={"Origin": origin}, timeout=90, trust_env=False)
-        clients[role] = client
-        reply = client.post("/staff/sign-in", data={"username": role.lower(), "password": password})
-        assert reply.status_code == 303, (role, reply.status_code)
-    return clients
+@contextmanager
+def staff_clients(origin, password, roles=ROLES):
+    with ExitStack() as stack:
+        clients = {}
+        for role in roles:
+            client = stack.enter_context(httpx.Client(base_url=origin, headers={"Origin": origin},
+                                                      timeout=90, trust_env=False))
+            post(client, "/staff/sign-in", {"username": role.lower(), "password": password})
+            clients[role] = client
+        yield clients
 
 
 def open_page(client, path, text):
@@ -124,7 +126,7 @@ def post(client, path, fields, *, expected=303):
     return response
 
 
-def run_new_campaign(clients, url, live_ai):
+def verify_hold(clients, url, live_ai):
     analyst, manager, approver, viewer = (clients[role] for role in ("ANALYST", "MANAGER", "APPROVER", "VIEWER"))
     open_page(analyst, "/campaigns", "No campaigns have been created")
     assert "Customer groups rebuilt" not in analyst.get("/campaigns?groups=verified").text
@@ -144,6 +146,8 @@ def run_new_campaign(clients, url, live_ai):
         open_page(analyst, ai_page.headers["location"], "AI-drafted campaign check")
         print("The configured model also drafted two emails that passed the save checks.")
     fields = form_fields(draft.text, ("name", "objective", "subject_A", "body_A", "subject_B", "body_B"))
+    fields.update(name="Small-sample hold check (synthetic)",
+                  objective="Verify the hold decision with only two customers in each test arm.")
     page = post(analyst, "/campaigns", {**fields, "group_id": "group_3"}).headers["location"]
     path = urlsplit(page).path
     for role, action, expected_text in (
@@ -156,6 +160,9 @@ def run_new_campaign(clients, url, live_ai):
         post(clients[role], f"{path}/action", {"action": action, "revision": 1})
     scheduled = open_page(manager, page, "A manager can register the test")
     design = form_fields(scheduled, ("revision", "per_arm", "control_pct", "lift_pct", "seed"))
+    assert int(design["per_arm"]) > 2
+    # Two customers per arm cannot meet the registered two-sided Fisher cutoff of 0.025.
+    design["per_arm"] = "2"
     result_url = post(manager, f"{path}/experiment", design).headers["location"]
     experiment_id = parse_qs(urlsplit(result_url).query)["experiment_id"][0]
     open_page(analyst, page, "An analyst or manager can run the simulation")
@@ -174,73 +181,97 @@ def run_new_campaign(clients, url, live_ai):
         assert len(record) == 1, len(record)
         run = record[0]
         assert run["plan"]["simulation_version"] == "historical-email-simulator-v2"
-        assert run["plan"]["counts"]["A"] == int(design["per_arm"])
+        assert all(run["plan"]["counts"][arm] == 2 for arm in ("A", "B", "CONTROL"))
         assert not db.execute("""
             SELECT 1 FROM ml_simulation_events s JOIN ml_experiment_assignments a USING (customer_id)
             WHERE s.run_id = %s AND a.experiment_id = %s AND a.arm IN ('CONTROL', 'ROLLOUT')
               AND s.event_type = 'EMAIL_ATTEMPTED'
         """, (run["run_id"], experiment_id)).fetchone()
     report = run["report"]
-    expected = "Ready for rollout review" if report["qualifying_variants"] else "Rollout on hold"
-    open_page(viewer, page, expected)
+    assert report["rollout_status"] == "HOLD" and not report["qualifying_variants"]
+    assert all(not result["checks"]["statistical_evidence"] for result in report["comparisons_vs_control"].values())
+    open_page(viewer, page, "Rollout on hold")
     open_page(viewer, result_url, run["run_id"])
-    print(f"Fresh campaign {experiment_id} used {run['run_id']} and reached {expected.lower()}.")
-    return page, result_url, run["run_id"], report
+    rollout = f"/campaigns/rollout/{experiment_id}"
+    rejected = post(approver, f"{rollout}/approve", {
+        "at": run["plan"]["refund_maturity_end_exclusive"][:16], "variant": "A",
+        "budget": f"{EMAIL_COST / 100:.2f}",
+    }, expected=409)
+    assert "The rollout remains on hold" in rejected.text
+    print(f"Small-sample campaign {experiment_id} reached HOLD in {run['run_id']}. The approver could not queue it.")
+    return page, result_url, report
 
 
-def verify_rollout(clients, url, campaign_url, experiment, variant, *, fixture=False):
-    path = f"/campaigns/rollout/{experiment}"
-    approver, manager, viewer = (clients[role] for role in ("APPROVER", "MANAGER", "VIEWER"))
-    open_page(approver, campaign_url, "Ready for rollout review")
-    page = open_page(approver, path, "Demo fixture" if fixture else "Awaiting rollout approval")
-    fields = form_fields(page, ("at", "budget"))
-    assert datetime.fromisoformat(fields["at"]).year == 2026
-    approval = {**fields, "variant": variant}
-    post(manager, f"{path}/approve", approval, expected=403)
-    post(approver, f"{path}/approve", approval)
-    open_page(manager, campaign_url, "Simulated rollout approved")
-    open_page(manager, path, "Process entire simulated queue")
-    queue = {"at": fields["at"], "operation": "process-all"}
-    post(viewer, f"{path}/queue", queue, expected=403)
-    started = time.monotonic()
-    post(manager, f"{path}/queue", queue)
-    elapsed = time.monotonic() - started
-    first = verdict_totals(url, experiment)
-    post(manager, f"{path}/queue", queue)
-    open_page(viewer, campaign_url, "Simulated rollout complete")
-    assert first == verdict_totals(url, experiment)
-    assert set(first) <= {("SIMULATED", "SIMULATED"), ("BLOCKED", None)}
-    if fixture:
-        assert first == {("SIMULATED", "SIMULATED"): 3, ("BLOCKED", None): 7}, first
-    attempts = first.get(("SIMULATED", "SIMULATED"), 0)
-    blocked = first.get(("BLOCKED", None), 0)
-    assert attempts > 0
-    print(f"{experiment} recorded {attempts} simulated attempts and {blocked} blocks in {elapsed:.1f} s. Retry added no receipts.")
-    return attempts + blocked
-
-
-def verdict_totals(url, experiment):
-    with connect(url) as db:
-        db.execute("SET TRANSACTION READ ONLY")
-        records = db.execute("""
-            SELECT j.state, r.mode, count(*) AS customers
-            FROM ml_rollout_jobs j LEFT JOIN ml_rollout_receipts r USING (request_key)
-            WHERE j.experiment_id = %s GROUP BY j.state, r.mode
-        """, (experiment,)).fetchall()
-        for table in ("ml_classroom_recipients", "ml_classroom_deliveries"):
-            assert not db.execute(sql.SQL("SELECT 1 FROM {} LIMIT 1").format(sql.Identifier(table))).fetchone()
-        return {(row["state"], row["mode"]): row["customers"] for row in records}
-
-
-def verify_fixture_rollout(clients, url, env):
+def prepare_fixture_rollout(clients, url, env):
     script = Path(__file__).with_name("verify_dashboard_rollout.py")
-    # Use the labelled qualifying fixture without changing the clean campaign's actual result.
+    # The walkthrough deliberately qualifies. Run its seeder with the new database and reconstructed groups.
     code = ("from verify_dashboard_rollout import seed_walkthrough; "
             "from draft_store import database_url; seed_walkthrough(database_url())")
     subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", code], cwd=script.parent,
                    env=env, check=True, timeout=120)
-    demo_id = UUID("ffc7505b-02b4-4fb1-8083-3fa0e3a2369a")
-    verify_rollout(clients, url, f"/campaigns/{demo_id}", f"campaign-{demo_id.hex}-r1", "A", fixture=True)
+    experiment_id = f"campaign-{DEMO_ID.hex}-r1"
+    campaign_url = f"/campaigns/{DEMO_ID}"
+    path = f"/campaigns/rollout/{experiment_id}"
+    approver, manager = (clients[role] for role in ("APPROVER", "MANAGER"))
+    open_page(approver, campaign_url, "Ready for rollout review")
+    page = open_page(approver, path, "Demo fixture")
+    fields = form_fields(page, ("at", "budget"))
+    approval = {**fields, "variant": "A"}
+    post(manager, f"{path}/approve", approval, expected=403)
+    post(approver, f"{path}/approve", approval)
+    open_page(manager, campaign_url, "Simulated rollout approved")
+    open_page(manager, path, "Process entire simulated queue")
+    post(manager, f"{path}/queue", {"at": fields["at"], "operation": "reserve", "count": 1})
+    jobs = rollout_rows(url, experiment_id)
+    assert len(jobs) == 10 and sum(row["state"] == "RESERVED" for row in jobs) == 1
+    assert all(row["mode"] is None and row["arm"] == "ROLLOUT" for row in jobs)
+    return campaign_url, experiment_id, fields["at"], jobs
+
+
+def rollout_rows(url, experiment_id):
+    with connect(url) as db:
+        db.execute("SET TRANSACTION READ ONLY")
+        return db.execute("""
+            SELECT j.request_key, j.state, a.arm, r.mode, r.outcome, r.attempted_at
+            FROM ml_rollout_jobs j LEFT JOIN ml_rollout_receipts r USING (request_key)
+            JOIN ml_experiment_assignments a ON a.experiment_id = j.experiment_id AND a.customer_id = j.customer_id
+            WHERE j.experiment_id = %s ORDER BY j.request_key
+        """, (experiment_id,)).fetchall()
+
+
+def complete_fixture_rollout(clients, url, campaign_url, experiment_id, at, checkpoint):
+    viewer, manager = (clients[role] for role in ("VIEWER", "MANAGER"))
+    assert rollout_rows(url, experiment_id) == checkpoint
+    queue = f"/campaigns/rollout/{experiment_id}/queue"
+    fields = {"at": at, "operation": "process-all"}
+    post(viewer, queue, fields, expected=403)
+    post(manager, queue, fields)
+    final = rollout_rows(url, experiment_id)
+    assert [row["request_key"] for row in final] == [row["request_key"] for row in checkpoint]
+    assert all(row["arm"] == "ROLLOUT" for row in final)
+    assert sum(row["state"] == "SIMULATED" and row["mode"] == "SIMULATED" for row in final) == 3
+    assert sum(row["state"] == "BLOCKED" and row["mode"] is None for row in final) == 7
+    post(manager, queue, fields)
+    assert rollout_rows(url, experiment_id) == final
+    open_page(viewer, campaign_url, "Simulated rollout complete")
+    print("After restart, the approved fixture resumed its saved reservation: 3 simulated attempts, 7 blocked, no duplicate receipts on retry.")
+
+
+def verify_no_live_activity(clients, url, report, *, live_ai):
+    response = post(clients["VIEWER"], "/questions/campaigns", {
+        "campaign": report["experiment_id"], "guide": "decision",
+    }, expected=200)
+    assert response.headers["X-MarketLane-Model-Calls"] == "0"
+    assert report["run_id"] in response.text and "hold" in response.text.lower()
+    with connect(url) as db:
+        db.execute("SET TRANSACTION READ ONLY")
+        for name in ("ml_classroom_recipients", "ml_classroom_approvals", "ml_classroom_deliveries"):
+            assert not db.execute(sql.SQL("SELECT 1 FROM {} LIMIT 1").format(sql.Identifier(name))).fetchone()
+        assert not db.execute("SELECT 1 FROM ml_rollout_approvals WHERE experiment_id = %s",
+                              (report["experiment_id"],)).fetchone()
+        if not live_ai:
+            assert not db.execute("SELECT 1 FROM ml_model_attempts LIMIT 1").fetchone()
+    assert rollout_rows(url, report["experiment_id"]) == []
 
 
 def main():
@@ -248,16 +279,19 @@ def main():
     parser.add_argument("--live-ai", action="store_true", help="Also verify draft suggestions with the configured model.")
     args = parser.parse_args()
     base = database_url()
-    before = held_state(base)
+    os.environ.pop("MARKETLANE_SYNTHETIC_SCHEMA", None)
     with fresh_database(base) as url, TemporaryDirectory(prefix="marketlane-clean-start-") as temporary:
         workspace = Path(temporary)
         groups = workspace / "groups"
         env = {**os.environ, "MARKETLANE_DATABASE_URL": url, "MARKETLANE_SEGMENT_OUTPUT_DIR": str(groups)}
-        env.pop("MARKETLANE_SYNTHETIC_SCHEMA", None)
+        env.pop("MARKETLANE_RECIPIENT_URL", None)
+        if not args.live_ai:
+            env = {key: value for key, value in env.items() if not key.upper().endswith("_API_KEY")}
+            env["MARKETLANE_AI_PROVIDER"] = "openai"  # Requires an explicit key and cannot start the Codex CLI.
         password = secrets.token_urlsafe(32)
-        with connect(url) as db:
-            table = db.execute("SELECT to_regclass('ml_campaigns') AS campaigns").fetchone()
-            assert table["campaigns"] is None and not groups.exists()
+        with psycopg.connect(url) as db:
+            assert not db.execute("SELECT 1 FROM pg_tables WHERE schemaname = 'public' LIMIT 1").fetchone()
+            assert not groups.exists()
         with SOURCE.open("rb") as snapshot:
             source_hash = hashlib.file_digest(snapshot, "sha256").hexdigest()
         port = local_port()
@@ -273,31 +307,23 @@ def main():
                 assert not db.execute("SELECT 1 FROM ml_experiments LIMIT 1").fetchone()
                 for role in ROLES:
                     create_account(db, role.lower(), role, password)
-            clients = staff_clients(origin, password)
-            try:
-                campaign, result, run_id, report = run_new_campaign(clients, url, args.live_ai)
-                if report["qualifying_variants"]:
-                    processed = verify_rollout(clients, url, campaign, report["experiment_id"], report["qualifying_variants"][0])
-                    assert processed == report["rollout_reserve"]
-                else:
-                    verify_fixture_rollout(clients, url, env)
+            with staff_clients(origin, password) as clients:
+                campaign, result, report = verify_hold(clients, url, args.live_ai)
+                approved_fixture = prepare_fixture_rollout(clients, url, env)
                 response = clients["MANAGER"].post("/api/classroom/classmates/send", json={"alias": "fixture"})
                 assert response.status_code == 403 and "disabled" in response.text
-            finally:
-                for client in clients.values():
-                    client.close()
         with dashboard_process(port, env, log) as (origin, second_pid):
             assert second_pid != first_pid
-            with httpx.Client(base_url=origin, headers={"Origin": origin}, trust_env=False) as viewer:
-                post(viewer, "/staff/sign-in", {"username": "viewer", "password": password})
-                open_page(viewer, campaign, "Next step")
-                open_page(viewer, result, run_id)
-                if report["qualifying_variants"]:
-                    open_page(viewer, campaign, "Simulated rollout complete")
+            with staff_clients(origin, password, ("VIEWER", "MANAGER")) as clients:
+                open_page(clients["VIEWER"], campaign, "Rollout on hold")
+                open_page(clients["VIEWER"], result, report["run_id"])
+                complete_fixture_rollout(clients, url, *approved_fixture)
+                verify_no_live_activity(clients, url, report, live_ai=args.live_ai)
         with SOURCE.open("rb") as snapshot:
             assert hashlib.file_digest(snapshot, "sha256").hexdigest() == source_hash
-    assert held_state(base) == before
-    print("Restart retained the test campaign and its decision. The original source, both rollout holds and classroom records matched before and after.")
+    print("The source snapshot was unchanged. The held campaign had no queued jobs and the guided answer used zero model calls.")
+    if not args.live_ai:
+        print("No model attempts or classroom records were created.")
 
 
 if __name__ == "__main__":

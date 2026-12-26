@@ -16,5 +16,6 @@ This is an editable draft. The 26 December 2026 export checks the saved experime
 | [Live integration receipts](live_integration_receipts/README.md) | Redacted hosted readback and personal rehearsal. Classmate evidence remains pending. |
 | [Classroom routing checks](classroom_routing_checks.md) | Both selected groups, exercised in isolation with a simulated provider |
 | [Demo script](demo.md) | Editable eight-minute demonstration draft and deferred live placeholder |
+| [Standalone verifier](../codebase/campaigns/README.md#repeat-the-clean-start-check) | Run from a fresh checkout and empty local PostgreSQL database. Verifies both hold and approval, restart, retry, and model-free questions. |
 
 To repeat the saved-record evidence export, run `python -B -X utf8 codebase/export_submission_evidence.py --source-root PATH_TO_WORKING_COPY --check-hosted` from the draft checkout. The working copy needs its running local dashboard and original saved databases. Omit `--check-hosted` if the verified Supabase project is unavailable. The export reads existing records, reruns the simulator in memory and measures guided read-only questions. It does not connect to an email provider.

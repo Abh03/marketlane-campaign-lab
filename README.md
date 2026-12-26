@@ -10,6 +10,7 @@ Editable IIT Madras Agentic AI capstone draft, ready for peer review. Team name,
 | [Run locally](codebase/README.md) | Dependencies, startup, test accounts and configuration |
 | [Evidence index](evidence/README.md) | Recorded results, traces, cost work and live integration evidence |
 | [Pending before submission](PENDING.md) | Items to close before submitting the final ZIP |
+| [Improvement checklist](IMPROVEMENTS.md) | Completed work and ranked follow-ups |
 
 This repository is the peer-review draft. The official hand-in is a separate ZIP after review. The student pack excerpts and SQLite snapshot retain their original provenance.
 

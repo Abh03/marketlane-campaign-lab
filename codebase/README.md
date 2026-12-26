@@ -6,7 +6,7 @@ Follow the [clean setup guide](campaigns/README.md) from the repository root. Us
 
 Create separate analyst, manager, approver and viewer accounts using `staff.py`. Run `dashboard.py --synthetic --port 8771` against a fresh database. This initializes empty runtime tables and can rebuild the groups from the student pack. Browse [Campaigns](http://127.0.0.1:8771/campaigns), draft messages, register a test, run the simulation and review its decision. The app supports starter copy and guided answers without any model credentials. The synthetic mode disables classroom writes.
 
-The recorded experiment exports in `../evidence/` document the original development database. An empty PostgreSQL database starts with fresh state. The full `verify_clean_start.py` check needs the original saved experiment records as a reference and creates a separate disposable database. Follow the clean setup guide for the equivalent new-checkout browser walkthrough.
+The recorded experiment exports in `../evidence/` document the original experiments. The standalone `verify_clean_start.py` check works with an empty local PostgreSQL database and a role with `CREATEDB` permission. It creates disposable data and verifies both a hold and an approved simulated rollout after restart. The default check needs no API key or Codex sign-in. See the [clean setup guide](campaigns/README.md#repeat-the-clean-start-check) for the command.
 
 ## Optional integration configuration
 
