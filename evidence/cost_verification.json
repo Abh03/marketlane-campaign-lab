@@ -1,0 +1,68 @@
+{
+  "checked_on": "2026-12-26",
+  "actual_account_cash_spend": null,
+  "ledger_rows_checked": 20,
+  "observed_groq_sample": {
+    "calls": 2,
+    "input_tokens": 1000,
+    "output_tokens": 127,
+    "uncached_list_rate_estimate_usd": "0.00021572"
+  },
+  "question_trace_samples": {
+    "codex_luna": {
+      "questions": 4,
+      "calls": 5,
+      "input_tokens": 60188,
+      "output_tokens": 149,
+      "mean_latency_ms": 6260.85
+    },
+    "groq_gpt_oss_20b": {
+      "questions": 14,
+      "calls": 14,
+      "input_tokens": 10191,
+      "output_tokens": 561,
+      "mean_latency_ms": 715.34
+    },
+    "common_note": "Question traces and provider ledger rows can overlap."
+  },
+  "published_rates_per_million_tokens": {
+    "codex_luna_credits": {
+      "uncached_input": "2.5",
+      "output": "12.5",
+      "source": "https://developers.openai.com/codex/pricing"
+    },
+    "groq_usd": {
+      "uncached_input": "0.17",
+      "output": "0.36",
+      "source": "https://console.groq.com/docs/model/openai/gpt-oss-20b"
+    }
+  },
+  "classroom_projection": {
+    "simulation_customers": 50000,
+    "simulation_compute_s": [
+      9.66,
+      22.95
+    ],
+    "questions": 500,
+    "guided_sequential_s": 43.67,
+    "typed_model_calls": 625,
+    "single_call_share": 0.75,
+    "two_call_share": 0.25,
+    "codex_luna_sequential_min": 52.17,
+    "codex_luna_uncached_credits": "19.0415625",
+    "groq_uncached_gross_usd": "0.08635848",
+    "peer_email_attempts_hypothetical": 100,
+    "actual_classmate_attempts": 0
+  },
+  "production_reference": {
+    "hypothetical_sends": 50000,
+    "eligible_transactional_list_price_usd_per_month": 20,
+    "promotional_broadcast_quote": null,
+    "example_promotional_audience": 5000,
+    "source": "https://resend.com/pricing"
+  },
+  "supabase_sql_storage_sample": {
+    "database_bytes": 11925171,
+    "demo_table_bytes": 475136
+  }
+}

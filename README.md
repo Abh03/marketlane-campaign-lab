@@ -1,6 +1,6 @@
 # MarketLane Campaign Lab
 
-Editable IIT Madras Agentic AI capstone submission draft. Team name, authors and final submission date are pending. The dashboard runs locally. The verified Supabase environment stores only synthetic demo records. The classmate demonstration is deferred, and both original experiment rollouts remain on hold.
+Editable IIT Madras Agentic AI capstone draft, ready for peer review. Team name, authors and final submission date are pending. Published costs and usage projections have been checked, and actual account charges are marked pending. The dashboard runs locally. The verified Supabase environment stores synthetic demo records. The classmate demonstration is deferred, and both original experiment rollouts remain on hold.
 
 | Open | Contents |
 | --- | --- |
@@ -12,3 +12,5 @@ Editable IIT Madras Agentic AI capstone submission draft. Team name, authors and
 | [Pending before submission](PENDING.md) | Items to close before submitting the final ZIP |
 
 The private GitHub repository is the draft workspace. The official hand-in is a separate ZIP after review. The student pack excerpts and SQLite snapshot retain their original provenance.
+
+For peer review, try the clean setup and trace one hold decision from the results screen to its stored evidence. The [pending list](PENDING.md) identifies the items still open for the final hand-in.

@@ -1,7 +1,8 @@
 # Before the final submission
 
 - [ ] Run the deferred live peer demonstration after approval. Register at least two verified, opted-in classmates from other teams. Save redacted provider evidence and a real recipient action. The personal-inbox rehearsal is already documented.
-- [ ] Confirm the actual billing, plan allowances and cash spend from the relevant accounts. Recheck pricing, final benchmark projections and compute/storage exclusions. Fill the outstanding cost fields.
+- [x] Check published rates, stored usage and projection arithmetic for peer review. See [cost notes](evidence/cost_notes.md).
+- [ ] Reconcile the actual project cash spend and account allowances from billing records. If we include a promotional production quote, confirm the paid contact tier. Keep the projections separate from actual spend.
 - [ ] Confirm team details. Review the editable report, specifications, evidence and demo script. Replace draft placeholders and rehearse the eight-minute demonstration.
 - [ ] Export the final `approach_and_results.pdf` from the approved report. Verify a clean checkout, recheck the ZIP for credentials and private destinations, then create and submit the official ZIP.
 

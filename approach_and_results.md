@@ -94,7 +94,9 @@ For a personal rehearsal, two inboxes accepted the demo email through Gmail, bot
 
 We measured three local simulation replays for each original experiment and 24 guided queries. The guided requests averaged 87.34 ms across a 41.4–269.0 ms range. In one matched typed question, Codex and Groq returned the same 1,800 historical attempts. The observed end-to-end times were 4.32 s and 0.45 s, with Groq hitting rate limits in a separate series. Codex uses the signed-in local CLI and retains the guided path as fallback. These short samples support a relative comparison within the project environment.
 
-The classroom planning workload is ten campaigns at 5,000 synthetic outcomes each, 500 marketing questions and 100 hypothetical peer emails. The cost evidence keeps these projections distinct from a separate hypothetical 50,000-message production estimate. It lists eligibility, quotas and known exclusions. Actual cash-spend and allowance evidence still requires account statements. We have not sent either projected workload. See `evidence/cost_notes.md` and the editable cost and usage ledgers for the measured values, assumptions and pending items.
+The classroom planning workload is ten campaigns at 5,000 synthetic outcomes each, 500 marketing questions and 100 hypothetical peer emails. At published rates, the modeled 500 typed questions translate to about 19.04 Codex Luna credits or $0.0864 of gross Groq usage. These estimates use separate measured token samples and a common call-count assumption. Account charges and included allowances still require billing evidence.
+
+For the separate 50,000-message production scenario, Resend's $20 tier applies to eligible transactional emails. Promotional Broadcasts are priced by contact count. The report records the transactional rate as a reference and leaves the promotional price open. See `evidence/cost_notes.md` for the workload, eligibility assumptions and account evidence still required.
 
 ## 8. Reproducibility and changed inputs
 

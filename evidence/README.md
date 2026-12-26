@@ -11,7 +11,7 @@ This is an editable draft. The 26 December 2026 export checks the saved experime
 | [Experiment results](experiment_results.csv) | Separate simulated experiment rows, retained purchases, margin, confidence interval, failed checks and hold decisions |
 | [Traces](trace.jsonl) | 24 fresh guided queries, archived real provider question traces, explicitly labelled model fixtures and bounded provider usage metadata |
 | [Model usage](model_usage.csv) | Per-call ledger and separately labelled question-level observations. Question traces may overlap the ledger, so use the ledger rows for totals. A blank field means the source did not report it. |
-| [Benchmark measurements](benchmark_measurements.json) and [cost projections](cost_notes.md) | Measured local replay and query latency, and separately labelled monthly estimates |
+| [Benchmark measurements](benchmark_measurements.json), [verified cost inputs](cost_verification.json) and [cost projections](cost_notes.md) | Measured replay and query latency, checked public rates and separately labelled monthly estimates |
 | [Cost ledger](tool_cost_ledger.csv) | Usage and provisional pricing by capability. Actual cash-spend fields await account receipts. |
 | [Live integration receipts](live_integration_receipts/README.md) | Redacted hosted readback and personal rehearsal. Classmate evidence remains pending. |
 | [Demo script](demo.md) | Editable eight-minute demonstration draft and deferred live placeholder |
