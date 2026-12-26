@@ -29,6 +29,7 @@ REASONS = {
     "INVALID_SIMULATED_ENDPOINT": "Invalid simulated address",
     "SUPPRESSED": "Contact is suppressed",
     "OPEN_SUPPORT": "Resolve the open support case first",
+    "ACTIVE_CAMPAIGN_PROTECTION": "Another active experiment protects this control or reserve customer",
     "QUIET_HOURS_UNKNOWN": "Quiet hours are unavailable",
     "QUIET_HOURS": "Within the customer's quiet hours",
     "SIMULATED_OPT_OUT": "Customer opted out in the simulation",
@@ -84,7 +85,7 @@ def job_view(db, experiment_id, *, page, state):
     pages = max(1, (totals + PAGE_SIZE - 1) // PAGE_SIZE)
     page = min(max(1, page), pages)
     jobs = db.execute("""
-        SELECT j.customer_id, j.state, j.reason, j.checked_at, j.request_key, j.evidence, j.cost_paise,
+        SELECT j.customer_id, j.state, j.reason, j.checked_at, j.request_key, j.evidence, j.cost_paise, j.scheduled_for,
                r.attempted_at, r.outcome
         FROM ml_rollout_jobs j LEFT JOIN ml_rollout_receipts r USING (request_key)
         WHERE j.experiment_id = %s AND (%s = '' OR j.state = %s)

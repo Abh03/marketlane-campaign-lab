@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
+from campaign_overlap import registration_conflict
 from draft_store import connect, database_url, initialize, latest_draft, lock_writes
 from preview_campaign import DRAFT, read_audience, render_preview
 
@@ -156,6 +157,8 @@ def register(url):
             return
         draft, source = select_draft(db)
         plan, rows = prepare_registration(draft, source)
+        if reason := registration_conflict(db, EXPERIMENT_ID, plan, rows):
+            raise ValueError(reason)
         db.execute("INSERT INTO ml_experiments (experiment_id, plan, draft_snapshot) VALUES (%s, %s, %s)",
                    (EXPERIMENT_ID, Jsonb(plan), Jsonb(draft)))
         with db.cursor() as cursor:

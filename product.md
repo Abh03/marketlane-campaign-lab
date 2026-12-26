@@ -35,6 +35,8 @@ MarketLane is a fictional Indian retailer with shopping and messaging history. S
 
 Campaign states proceed from draft to review, approved and scheduled. Returned campaigns can be edited as a new revision. Experiment decisions can remain pending, be blocked, stay on hold or qualify for separate rollout review. A qualifying email can still be blocked at dispatch if conditions change. The interface distinguishes provider acceptance, delivery state and recipient action.
 
+The workspace rejects registration when another experiment shares customers during the same lab window. This protects its no-email control and untouched reserve through refund maturity. Processing a simulated rollout also checks protection and defers quiet-hours jobs to the next allowed Asia/Kolkata time. When a manager resumes the queue at that time, the worker checks consent, eligibility and budget again.
+
 ## Audience and outcomes
 
 Three learned groups describe recent repeat buyers, lower-app-activity repeat buyers, and less recent buyers who still browse. A separate cohort contains customers without a known delivered order. The two saved experiments use different audiences and email pairs. Each comparison is A versus control and B versus control. Clicks describe engagement. Mature retained purchases and contribution determine whether an improvement is useful and economically acceptable under the registered rules.

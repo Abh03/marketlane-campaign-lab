@@ -14,7 +14,9 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
+from campaign_overlap import registration_conflict
 from dashboard import create_app
 from draft_store import connect, database_url
 from evaluate_experiment import save_or_verify_evaluation
@@ -153,7 +155,7 @@ def check_offer_budget(url, source, baseline, assignments, traces):
     print(f"SC13: history, experiment spend and one {SUBSIDY}-paise subsidy exhausted the catalog budget. Both a pending reservation and a completed receipt blocked a second subsidy.")
 
 
-def run_workers(url, source, at, key, *, withdrawn_key=None):
+def run_workers(url, source, at, key, *, withdrawn_key=None, terminal="SIMULATED"):
     # A fresh interpreter starts two independent workers after the parent has committed a checkpoint.
     check = """
 from concurrent.futures import ThreadPoolExecutor
@@ -166,19 +168,21 @@ url = os.environ['MARKETLANE_DATABASE_URL']
 source = Path(sys.argv[1])
 at = datetime.fromisoformat(sys.argv[2])
 key = sys.argv[3]
-if len(sys.argv) > 4:
-    withdrawn = sys.argv[4]
+terminal = sys.argv[4]
+if len(sys.argv) > 5:
+    withdrawn = sys.argv[5]
     assert advance(url, at, request_key=withdrawn, finalize=True, source=source) == (withdrawn, 'BLOCKED')
-    assert advance(url, at, request_key=key, source=source) == (key, 'RESERVED')
+if terminal == 'SIMULATED':
+    assert advance(url, at, request_key=key, source=source) in {(key, 'RESERVED'), (key, 'SIMULATED')}
 barrier = Barrier(2, timeout=15)
 def work():
     barrier.wait()
     return advance(url, at, request_key=key, finalize=True, source=source)
 with ThreadPoolExecutor(max_workers=2) as pool:
     first, second = pool.submit(work), pool.submit(work)
-    assert first.result() == second.result() == (key, 'SIMULATED')
+    assert first.result() == second.result() == (key, terminal)
 """
-    command = [sys.executable, "-B", "-c", check, str(source), at.isoformat(), key]
+    command = [sys.executable, "-B", "-c", check, str(source), at.isoformat(), key, terminal]
     if withdrawn_key is not None:
         command.append(withdrawn_key)
     result = subprocess.run(command,
@@ -320,8 +324,73 @@ def check_frequency(url, source, baseline, assignments, traces):
     seed_other_campaign_reservation(url, shared_customer, at)
     evidence = blocked(url, source, at, jobs[4], "FREQUENCY_CAP")
     assert evidence["rollout_contact_keys"] == ["other-campaign-reservation"], evidence
-    blocked(url, source, at.replace(hour=23), jobs[3], "QUIET_HOURS")
-    print("SC19: two recent contacts block final dispatch and release budget. A reservation in another campaign counts toward the same cap before it has a receipt. Opt-out, endpoint and quiet-hour checks also passed.")
+    print("SC19: two recent contacts block dispatch and release budget. Another campaign's reservation counts toward the same cap. Opt-out and endpoint checks also passed.")
+
+
+def check_quiet_hours(url, source, baseline, assignments, traces):
+    at, jobs = seed(url, baseline, assignments, traces, source, budget=EMAIL_COST, offered=False)
+    late = at.replace(hour=23)
+    due = (late + timedelta(days=1)).replace(hour=8)
+    for job in jobs[:3]:
+        sql_change(source, "UPDATE customer_preferences SET quiet_start_hour = 21, quiet_end_hour = 8 WHERE customer_id = ?",
+                   job["customer_id"])
+        key = job["request_key"]
+        assert advance(url, late, source=source, request_key=key) == (key, "QUEUED")
+        saved = recorded(url, key)
+        assert saved["scheduled_for"] == due and saved["attempted_at"] is None and saved["cost_paise"] == 0
+        assert advance(url, due - timedelta(seconds=1), source=source, request_key=key, finalize=True) == (key, "QUEUED")
+        assert recorded(url, key) == saved
+    sql_change(source, "UPDATE channel_consents SET status = 'OPTED_OUT' WHERE customer_id = ? AND channel = 'EMAIL'",
+               jobs[1]["customer_id"])
+    key = jobs[0]["request_key"]
+    run_workers(url, source, due, key)
+    completed = recorded(url, key)
+    assert completed["attempted_at"] == due and completed["scheduled_for"] is None
+    blocked(url, source, due, jobs[1], "EMAIL_CONSENT_REQUIRED")
+    blocked(url, source, due, jobs[2], "APPROVED_BUDGET_EXHAUSTED")
+    assert advance(url, due + timedelta(minutes=1), source=source, request_key=key, finalize=True) == (key, "SIMULATED")
+    assert recorded(url, key) == completed
+    print("SC14: the 23:00 queue resumed at 08:00 after restart. Two workers saved one attempt, an opt-out was blocked, and the next job hit the rechecked budget cap.")
+
+
+def check_overlap(url, source, baseline, assignments, traces):
+    at, jobs = seed(url, baseline, assignments, traces, source, budget=2 * EMAIL_COST, offered=False)
+    first, second = jobs[:2]
+    key = first["request_key"]
+    assert advance(url, at, source=source, request_key=key) == (key, "RESERVED")
+    end = at + timedelta(days=14)
+    later = {**baseline["plan"], "eligible_as_of": at.isoformat(), "refund_maturity_end_exclusive": end.isoformat()}
+    with connect(url) as db:
+        assert registration_conflict(db, "other-window", later, assignments) is None
+        assert registration_conflict(db, "conflicted-window", baseline["plan"], assignments)
+        # Model an already registered next campaign whose protected window opens before finalization.
+        db.execute("""
+            INSERT INTO ml_experiments (experiment_id, plan, draft_snapshot)
+            SELECT 'next-window', %s, draft_snapshot FROM ml_experiments WHERE experiment_id = %s
+        """, (Jsonb(later), baseline["experiment_id"]))
+        with db.cursor() as cursor:
+            cursor.executemany("""
+                INSERT INTO ml_experiment_assignments (experiment_id, customer_id, arm) VALUES ('next-window', %s, %s)
+            """, [(first["customer_id"], "CONTROL"), (second["customer_id"], "ROLLOUT")])
+    run_workers(url, source, at + timedelta(minutes=1), key, terminal="BLOCKED")
+    assert blocked(url, source, at + timedelta(minutes=1), first, "ACTIVE_CAMPAIGN_PROTECTION")["arm"] == "CONTROL"
+    assert blocked(url, source, at + timedelta(minutes=1), second, "ACTIVE_CAMPAIGN_PROTECTION")["arm"] == "ROLLOUT"
+    # Existing data may contain an overlapping plan. New attempts must still fail before being saved.
+    event = {"customer_id": first["customer_id"], "event_type": "EMAIL_ATTEMPTED",
+             "occurred_at": (at + timedelta(minutes=1)).isoformat()}
+    assert denied(persist, url, "overlap-probe", SEED, "probe", [], [event],
+                  outcomes_through_exclusive=end, message="Simulation paused")
+    exposed = jobs[2]
+    assert dispatch(url, at + timedelta(minutes=1), source=source, limit=1) == [
+        {"request_key": exposed["request_key"], "state": "SIMULATED"}
+    ]
+    with connect(url) as db:
+        assert not db.execute("SELECT 1 FROM ml_simulation_runs WHERE run_id = 'overlap-probe'").fetchone()
+        assert registration_conflict(db, "backdated-window", later,
+                                     [dict(customer_id=exposed["customer_id"], arm="CONTROL")]) == (
+            "Another campaign already contacted proposed control or reserve customers during this lab window."
+        )
+    print("Overlap: adjacent windows were allowed; active control and reserve both blocked simulated dispatch after restart with zero committed cost. An overlapping simulation write was rejected.")
 
 
 def seed_other_campaign_reservation(url, customer, at):
@@ -367,7 +436,7 @@ def main():
         assert classroom["classmates"] == classroom["approvals"] == classroom["classmate_sends"] == 0
         assert status(db)["status"] == "HOLD"
     checks = (check_offer, check_offer_budget, check_restart, check_opt_out_restart_budget, check_stock_race,
-              check_frequency)
+              check_frequency, check_quiet_hours, check_overlap)
     with TemporaryDirectory(prefix="marketlane-batch4-") as folder:
         for check in checks:
             source = Path(folder) / f"{check.__name__}.sqlite3"

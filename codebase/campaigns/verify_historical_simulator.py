@@ -1,5 +1,6 @@
 """Recount historical email rates and compare lift assumptions without saving runs."""
 
+import csv
 import json
 import shutil
 import sqlite3
@@ -9,10 +10,11 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from campaign_experiments import sample_size
 from draft_store import connect, database_url
 from evaluate_experiment import evaluate_outcomes, save_or_verify_evaluation
 from historical_rates import EMAIL_LIFT_ASSUMPTIONS, HISTORY_MODE, RATE_LABELS, historical_policy, measure_email_history
-from inspect_beauty_audience import SOURCE
+from inspect_beauty_audience import SOURCE, segment_profile_path
 from register_experiment import EXPERIMENT_ID, digest, read_experiment, verify
 from rollout import status
 from simulate_experiment import POLICY, SEED, build_run, check_results, load_inputs, read_saved_results, registered_run_id, simulate
@@ -173,6 +175,34 @@ def check_assumptions(history, results):
                               "trace_fingerprint": digest([traces, events])[:14]}))
 
 
+def compare_planning_choices(history, results):
+    with segment_profile_path().open(encoding="utf-8-sig", newline="") as file:
+        profiles = {row["customer_id"]: row for row in csv.DictReader(file)}
+    eligible = {row["customer_id"] for item in results.values() for row in item[1]}
+    inactive = {customer for customer in eligible if int(profiles[customer]["delivered_orders"]) > 0
+                and float(profiles[customer]["days_since_last_delivered_order"]) >= 90}
+    print("Planning comparison among the two already screened audiences. The simple rule selects past buyers inactive for at least 90 days.")
+    for key, (experiment, assignments, _, _, _, _) in results.items():
+        plan = experiment["plan"]
+        rule = plan["analysis"]
+        power = sample_size(plan["counts"]["A"], rule["planned_control_rate"], rule["minimum_lift_percentage_points"] / 100)
+        members = {row["customer_id"] for row in assignments}
+        decisions = {}
+        for lift in EMAIL_LIFT_ASSUMPTIONS:
+            policy = historical_policy(POLICY, history, incremental_purchase=lift)
+            source = load_inputs(experiment, policy=policy)
+            outcomes = Counter()
+            for seed in range(SEED - 2, SEED + 3):
+                traces, events = simulate(experiment, assignments, source, seed, policy=policy)
+                check_results(plan, assignments, traces, events)
+                report = evaluate_outcomes(plan, assignments, events)
+                outcomes["QUALIFIED" if report["qualifying_variants"] else "HOLD"] += 1
+            decisions[f"{100 * lift:g}%"] = dict(outcomes)
+        print(json.dumps({"experiment": key, "assigned_per_arm": plan["counts"]["A"], "power": power,
+                          "audience_size": len(members), "selected_by_90_day_rule": len(members & inactive),
+                          "decisions_across_five_seeds": decisions}))
+
+
 def main():
     history = check_history()
     url = database_url()
@@ -180,6 +210,7 @@ def main():
     assert before[2]["status"] == "HOLD" and before[3]["classmate_sends"] == 0
     assert [item[3]["rollout_reserve"] for item in before[0].values()] == [83, 118]
     check_assumptions(history, before[0])
+    compare_planning_choices(history, before[0])
     assert saved_state(url) == before
     print("Both official policies, assignments, runs, outcomes and HOLD decisions replayed exactly. No preview was saved.")
 

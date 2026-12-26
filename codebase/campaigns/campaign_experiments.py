@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from psycopg.types.json import Jsonb
 
 from campaign_builder import CampaignConflict, campaign_state, lock_campaign
+from campaign_overlap import registration_conflict
 from discount_test import RULES as DISCOUNT_RULES, planned_sample_size
 from draft_store import connect, lock_writes
 from evaluate_experiment import save_or_verify_evaluation
@@ -186,6 +187,8 @@ def register_campaign_experiment(db, actor, campaign_id, revision, form, *, poli
         return existing["experiment_id"]
     plan, draft, assignments = freeze_plan(campaign, form, previous_plan=policy_to_replay)
     experiment_id = f"campaign-{campaign_id.hex}-r{revision}"
+    if reason := registration_conflict(db, experiment_id, plan, assignments):
+        raise CampaignConflict(reason)
     db.execute("INSERT INTO ml_experiments (experiment_id, plan, draft_snapshot) VALUES (%s, %s, %s)",
                (experiment_id, Jsonb(plan), Jsonb(draft)))
     with db.cursor() as cursor:

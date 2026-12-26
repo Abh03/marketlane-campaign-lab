@@ -30,6 +30,7 @@ def classroom_state(db):
         SELECT (SELECT count(*) FROM ml_classroom_recipients) AS classmates,
                (SELECT count(*) FROM ml_classroom_approvals) AS approvals,
                (SELECT count(*) FROM ml_classroom_deliveries) AS classmate_sends,
+               (SELECT count(*) FROM marketlane_classroom_link_rehearsal.ml_classroom_recipients) AS rehearsal_recipients,
                (SELECT count(*) FROM marketlane_classroom_link_rehearsal.ml_classroom_deliveries
                 WHERE fixture_id = %s AND accepted_at IS NOT NULL) AS accepted,
                (SELECT count(DISTINCT alias) FROM marketlane_classroom_link_rehearsal.ml_classroom_links
@@ -133,10 +134,11 @@ def source_cases(db):
     yield "Classmate activity", {"topic": "classroom", "scope": "classmates"}, [
         "No recipients are enrolled", "None recorded",
     ]
-    yield "Personal rehearsal activity", {"topic": "classroom", "scope": "rehearsal"}, [
+    rehearsal_summary = [
         f"accepted {state['accepted']} demo emails", f"{state['visitors']} recipients visited",
-        f"{state['opted_out']} opted out", FIXTURE,
-    ]
+        f"{state['opted_out']} opted out",
+    ] if state["rehearsal_recipients"] else ["No recipients are enrolled"]
+    yield "Personal rehearsal activity", {"topic": "classroom", "scope": "rehearsal"}, [*rehearsal_summary, FIXTURE]
     for scope in ("classmates", "rehearsal"):
         yield f"Pending sends in {scope}", {"topic": "pending", "scope": scope}, [
             "No pending, blocked, rejected or unconfirmed sends", FIXTURE,

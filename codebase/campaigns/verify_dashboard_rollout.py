@@ -231,6 +231,37 @@ def save_walkthrough(url):
     print(f"Queue: {dict(counts)}. Outcomes: {dict(Counter(row['outcome'] for row in rows if row['outcome']))}.")
 
 
+def check_dashboard_quiet_hours(url, directory):
+    source = Path(directory) / "rollout-quiet-copy.db"
+    shutil.copyfile(SOURCE, source)
+    app = make_app(url, directory)
+    with TestClient(app, base_url=ORIGIN, headers=HEADERS):
+        with connect(url) as db:
+            for role in ("MANAGER", "APPROVER"):
+                create_account(db, role.lower(), role, PASSWORD)
+        experiment_id, _, _ = seed_walkthrough(url)
+        path = f"/campaigns/rollout/{experiment_id}"
+        with login(app, "APPROVER") as approver, login(app, "MANAGER") as manager:
+            assert approver.post(f"{path}/approve", data={
+                "variant": "A", "budget": "0.08", "at": LAB_CLOCK,
+            }).status_code == 303
+            first = queue_state(url, experiment_id)[1][0]
+            with closing(sqlite3.connect(source)) as db, db:
+                db.execute("UPDATE customer_preferences SET quiet_start_hour = 21, quiet_end_hour = 8 "
+                           "WHERE customer_id = ?", (first["customer_id"],))
+            with patch("rollout_routes.SOURCE", source):
+                assert manager.post(f"{path}/queue", data=queue_form(at="2026-01-19T23:00")).status_code == 303
+                page = manager.get(path)
+                assert "Quiet hours · due 20 Jan 2026 08:00" in page.text
+                pending = queue_state(url, experiment_id)[1][0]
+                assert pending["state"] == "QUEUED" and pending["cost_paise"] == 0
+                assert manager.post(f"{path}/queue", data=queue_form(at="2026-01-20T08:00")).status_code == 303
+                result = queue_state(url, experiment_id)[1][0]
+                assert result["request_key"] == pending["request_key"]
+                assert result["state"] == "SIMULATED" and result["scheduled_for"] is None
+    print("Dashboard displayed the quiet-hours reason and next 08:00 lab time, then processed the same saved job.")
+
+
 def held_state(url):
     official, _, original_rollout, classroom = saved_state(url)
     with connect(url) as db:
@@ -252,8 +283,11 @@ def main():
     args = parser.parse_args()
     url = database_url()
     before = held_state(url)
-    with TemporaryDirectory(prefix="marketlane-rollout-dashboard-") as directory, fixture_database(url) as fixture:
-        check_dashboard(fixture, directory, before[0])
+    with TemporaryDirectory(prefix="marketlane-rollout-dashboard-") as directory:
+        with fixture_database(url) as fixture:
+            check_dashboard(fixture, directory, before[0])
+        with fixture_database(url) as fixture:
+            check_dashboard_quiet_hours(fixture, directory)
     if args.save_demo:
         save_walkthrough(url)
     assert held_state(url) == before

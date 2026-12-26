@@ -14,6 +14,7 @@ from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
+from campaign_overlap import protected_membership
 from draft_store import connect, database_url, lock_writes
 from historical_rates import HISTORICAL_VERSION
 from inspect_beauty_audience import SEGMENT_OUTPUT, SOURCE, segment_profile_path
@@ -399,6 +400,16 @@ def persist(url, run_id, seed, input_hash, traces, events, *, outcomes_through_e
                     UPDATE ml_simulation_runs SET outcomes_through_exclusive = %s WHERE run_id = %s
                 """, (outcomes_through_exclusive, run_id))
             return
+        attempts = defaultdict(list)
+        for row in events:
+            if row["event_type"] == "EMAIL_ATTEMPTED":
+                attempts[row["occurred_at"]].append(row["customer_id"])
+        for at, customers in attempts.items():
+            if conflict := protected_membership(db, experiment_id, customers, datetime.fromisoformat(at)):
+                raise ValueError(
+                    f"Simulation paused. Experiment {conflict['experiment_id']} protects customers in "
+                    f"its {conflict['arm'].lower()} group at the planned send time."
+                )
         db.execute("""
             INSERT INTO ml_simulation_runs
                 (run_id, experiment_id, mode, policy_version, seed, policy, input_sha256, results_sha256,

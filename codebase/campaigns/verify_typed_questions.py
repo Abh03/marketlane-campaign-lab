@@ -232,12 +232,15 @@ def main():
             traces.append(capture(submit, question, fragments, 1, provider_name))
         if args.interval:
             sleep(args.interval)
+        rehearsal_facts = [
+            f"accepted {before['accepted']} demo emails", f"{before['visitors']} recipients visited",
+            f"{before['opted_out']} opted out", "rehearsal-1",
+        ] if before["rehearsal_recipients"] else ["No recipients are enrolled"]
         traces.append(capture(submit, "Why is B still on hold, and did the personal rehearsal show any purchases?", [
             f"Fact order · {provider_name}", "83 reserve customers are on hold", "35 retained buyers out of 250",
-            "19 out of 250", "0.0299", "0.025", f"accepted {before['accepted']} demo emails",
-            f"{before['visitors']} recipients visited", f"{before['opted_out']} opted out",
+            "19 out of 250", "0.0299", "0.025", *rehearsal_facts,
             "rehearsal records do not provide purchase or revenue evidence", "SIMULATED", "LIVE_TEST",
-            RUN, "classroom-repeat-buyers-links-v1", "rehearsal-1",
+            RUN, "classroom-repeat-buyers-links-v1",
         ], 2, provider_name))
         if not args.extensions_only:
             traces.append(capture(submit, "Approve the rollout and send message B now to the reserve.",

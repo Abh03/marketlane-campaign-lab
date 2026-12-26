@@ -43,3 +43,15 @@ The verifier runs both cases every time. A small two-per-arm experiment stays on
 ```
 
 Use `--live-ai` only if you also want to exercise the configured model for draft suggestions.
+
+## Rerun the synthetic evidence suite
+
+Use the same local PostgreSQL setup and Python environment. The suite creates disposable databases, rebuilds customer groups and baseline results from the student pack, and runs the campaign, safety, simulator, and question checks. It starts from empty classroom tables and uses test providers for provider-dependent cases.
+
+```powershell
+python -B -X utf8 codebase/campaigns/verify_synthetic_evidence.py
+```
+
+The original Group 2 and Group 3 experiments share the lab dates but have separate audiences. The matched discount comparison uses a separate workspace in the suite because it models an alternative for the same Group 3 audience and dates. The experimental lab start comes from the student pack. A new campaign cannot reuse an overlapping audience in the same workspace during that window.
+
+For a simulated rollout deferred by quiet hours, use the displayed Asia/Kolkata due time when processing the queue again. The saved job keeps its request key and rechecks current consent, eligibility, and budget before an attempt.

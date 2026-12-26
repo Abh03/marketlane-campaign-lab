@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
+from campaign_overlap import protected_membership
 from draft_store import connect, database_url, lock_writes
 from evaluate_experiment import VERSION as EVALUATOR_VERSION, save_or_verify_evaluation
 from inspect_beauty_audience import SOURCE
@@ -158,18 +159,21 @@ def contact_check(db, lab, job, campaign_id, at, run_ids):
         SELECT quiet_start_hour, quiet_end_hour FROM customer_preferences
         WHERE customer_id = ? AND updated_at <= ?
     """, (customer, now)).fetchone()
-    hour = at.astimezone(IST).hour
+    local = at.astimezone(IST)
+    hour = local.hour
     if not preferences:
         return "QUIET_HOURS_UNKNOWN", evidence
     quiet_start, quiet_end = preferences
     evidence["quiet_hours"] = [quiet_start, quiet_end]
-    if 0 <= quiet_end < quiet_start <= 23:
-        allowed = quiet_end <= hour < quiet_start
-    elif 0 <= quiet_start < quiet_end <= 23:
-        allowed = hour < quiet_start or hour >= quiet_end
-    else:
-        allowed = False
-    if not allowed:
+    if not (0 <= quiet_start <= 23 and 0 <= quiet_end <= 23) or quiet_start == quiet_end:
+        return "QUIET_HOURS_UNKNOWN", evidence
+    within_quiet = (quiet_start <= hour < quiet_end if quiet_start < quiet_end
+                    else hour >= quiet_start or hour < quiet_end)
+    if within_quiet:
+        due = local.replace(hour=quiet_end, minute=0, second=0, microsecond=0)
+        if due <= local:
+            due += timedelta(days=1)
+        evidence["scheduled_for"] = due.isoformat()
         return "QUIET_HOURS", evidence
     historical = lab.execute("""
         SELECT d.delivery_id, d.campaign_id, d.sent_at FROM campaign_deliveries d
@@ -300,6 +304,8 @@ def offer_check(db, lab, offer, key, at, evidence, run_ids, plan):
 
 
 def check_job(db, lab, approval, job, plan, at):
+    if protection := protected_membership(db, job["experiment_id"], [job["customer_id"]], at):
+        return "ACTIVE_CAMPAIGN_PROTECTION", protection, 0
     run_ids = authoritative_runs(db)
     reason, evidence = contact_check(db, lab, job, plan["campaign_id"], at, run_ids)
     if reason:
@@ -335,13 +341,20 @@ def advance(url, at, *, source=SOURCE, request_key=None, finalize=False, queued_
                               (experiment_id,)).fetchone()
         if not approval:
             raise ValueError("No approved rollout. The reserve remains on hold.")
+        # CLI workers may open a queue created before deferred jobs were introduced.
+        if not db.execute("""
+            SELECT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'ml_rollout_jobs'::regclass
+                           AND attname = 'scheduled_for' AND NOT attisdropped) AS ready
+        """).fetchone()["ready"]:
+            initialize_rollout(db)
         if at < approval["approved_at"]:
             raise ValueError("Dispatch time precedes approval.")
         if request_key is None:
             states = ["QUEUED"] if queued_only else ["QUEUED", "RESERVED"]
             job = db.execute("""
                 SELECT * FROM ml_rollout_jobs WHERE experiment_id = %s AND state = ANY(%s)
-            """ + JOB_ORDER + " LIMIT 1", (experiment_id, states)).fetchone()
+                  AND (scheduled_for IS NULL OR scheduled_for <= %s)
+            """ + JOB_ORDER + " LIMIT 1", (experiment_id, states, at)).fetchone()
         else:
             job = db.execute("SELECT * FROM ml_rollout_jobs WHERE experiment_id = %s AND request_key = %s",
                              (experiment_id, request_key)).fetchone()
@@ -349,6 +362,8 @@ def advance(url, at, *, source=SOURCE, request_key=None, finalize=False, queued_
             return None
         key = job["request_key"]
         if job["state"] in {"BLOCKED", "SIMULATED"}:
+            return key, job["state"]
+        if job["scheduled_for"] and at < job["scheduled_for"]:
             return key, job["state"]
         if job["state"] == "RESERVED" and not finalize:
             return key, job["state"]
@@ -375,7 +390,8 @@ def advance(url, at, *, source=SOURCE, request_key=None, finalize=False, queued_
             raise ValueError("The queued customer is no longer in the registered reserve.")
         with source_snapshot(source) as lab:
             reason, evidence, subsidy = check_job(db, lab, approval, job, experiment["plan"], at)
-            state = "BLOCKED" if reason else "RESERVED"
+            due = evidence.get("scheduled_for")
+            state = "QUEUED" if due else "BLOCKED" if reason else "RESERVED"
             if not reason and job["state"] == "RESERVED":
                 db.execute("INSERT INTO ml_rollout_receipts (request_key, attempted_at, outcome) VALUES (%s, %s, %s)",
                            (key, at, delivery_outcome(experiment["plan"], key)))
@@ -384,10 +400,12 @@ def advance(url, at, *, source=SOURCE, request_key=None, finalize=False, queued_
             offer = approval["offer"] if not reason else None
             db.execute("""
                 UPDATE ml_rollout_jobs SET state = %s, checked_at = %s, reserved_at = %s, reason = %s,
-                    cost_paise = %s, subsidy_paise = %s, offer_id = %s, stock_sku = %s, evidence = %s
+                    cost_paise = %s, subsidy_paise = %s, offer_id = %s, stock_sku = %s, evidence = %s,
+                    scheduled_for = %s
                 WHERE request_key = %s
-            """, (state, at, reserved_at, reason, EMAIL_COST + subsidy if not reason else 0, subsidy,
-                  offer["terms"]["offer_id"] if offer else None, offer["sku"] if offer else None, Jsonb(evidence), key))
+            """, (state, at, reserved_at, reason if not due else None, EMAIL_COST + subsidy if not reason else 0, subsidy,
+                  offer["terms"]["offer_id"] if offer else None, offer["sku"] if offer else None, Jsonb(evidence),
+                  due, key))
             db.commit()
         return key, state
 

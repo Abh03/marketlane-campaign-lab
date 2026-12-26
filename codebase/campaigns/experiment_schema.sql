@@ -18,3 +18,6 @@ CREATE TABLE IF NOT EXISTS ml_experiment_assignments (
         OR (arm IN ('CONTROL', 'ROLLOUT') AND subject IS NULL AND body IS NULL)
     )
 );
+
+CREATE INDEX IF NOT EXISTS ml_experiment_assignments_customer_idx
+    ON ml_experiment_assignments (customer_id, experiment_id);

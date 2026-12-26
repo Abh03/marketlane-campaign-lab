@@ -82,6 +82,13 @@ def check_workspace(url, app, guest, baseline_report, baseline_ids):
     clients = [login(app, role) for role in ROLES]
     viewer, analyst, manager, approver = clients
     try:
+        overlapping = schedule(clients, {**EXAMPLE, "name": "Overlapping repeat-buyer test", "group_id": "group_2"})
+        conflict = manager.post(f"{overlapping}/experiment",
+                                data={**DESIGN, "per_arm": 250, "control_pct": 10, "seed": 74})
+        assert conflict.status_code == 409 and "during its protected window" in conflict.text
+        with connect(url) as db:
+            assert not db.execute("SELECT 1 FROM ml_campaign_experiments").fetchone()
+        print("Dashboard rejected the same-window repeat-buyer audience before saving any new assignments.")
         path = create(analyst, EXAMPLE)
         register_url = f"{path}/experiment"
         assert manager.post(register_url, data=DESIGN).status_code == 409
@@ -142,7 +149,8 @@ def check_workspace(url, app, guest, baseline_report, baseline_ids):
         assert viewer.get("/experiment").status_code == 200
         print("Two campaigns: their approved copy, plans, assignments, runs and results stayed separate. Early results and mismatched run IDs were blocked. Retry kept one official run.")
 
-        offered = schedule(clients, {**EXAMPLE, "name": "Offer experiment fixture", "offer_id": "OF01-D10", "budget": "200"})
+        offered = schedule(clients, {**EXAMPLE, "name": "Offer experiment fixture", "group_id": "group_1",
+                                     "offer_id": "OF01-D10", "budget": "200"})
         offer_location = manager.post(f"{offered}/experiment", data=DESIGN)
         assert offer_location.status_code == 303, offer_location.text
         offer_id = plan_from(offer_location.headers["location"])

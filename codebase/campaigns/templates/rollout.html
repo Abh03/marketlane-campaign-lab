@@ -44,7 +44,7 @@
             {% if totals.QUEUED %}<button class="button quiet" type="submit" name="operation" value="reserve">Reserve only</button>{% endif %}
             <button class="button quiet" type="submit" name="operation" value="process">Process simulated queue batch</button>
           </div>
-          <p class="helper">Processing resumes saved reservations first and rechecks eligibility and budget for each customer. The entire queue may take a moment. If interrupted, reopen this page to resume the remaining jobs.</p>
+          <p class="helper">Processing resumes saved reservations first and rechecks eligibility and budget. Quiet-hours jobs stay queued until the displayed lab time. Process the queue at or after that time to resume them.</p>
         </form>
         {% endif %}
       </section>
@@ -58,7 +58,10 @@
           <thead><tr><th scope="col">Customer</th><th scope="col">Queue status</th><th scope="col">Delivery outcome</th><th scope="col">Attempt time</th><th scope="col">Record</th></tr></thead>
           <tbody>{% for job in view.rows %}<tr>
             <th scope="row">{{ job.customer_id }}</th>
-            <td>{{ states[job.state] }}{% if job.reason %}<p class="helper">{{ reasons.get(job.reason, job.reason) }}</p>{% endif %}</td>
+            <td>{{ states[job.state] }}
+              {% if job.scheduled_for %}<p class="helper">Quiet hours · due {{ lab_time(job.scheduled_for) }}</p>
+              {% elif job.reason %}<p class="helper">{{ reasons.get(job.reason, job.reason) }}{% if job.reason == 'ACTIVE_CAMPAIGN_PROTECTION' %} · {{ job.evidence.experiment_id }}{% endif %}</p>{% endif %}
+            </td>
             <td>{{ outcomes.get(job.outcome, 'Outcome unavailable' if job.attempted_at else '—') }}</td><td>{{ lab_time(job.attempted_at) }}</td>
             <td><details><summary>{{ job.request_key[:10] }}</summary><p class="rollout-key">{{ job.request_key }}</p>
               {% if job.checked_at %}<p>Checked {{ lab_time(job.checked_at) }}</p>{% endif %}

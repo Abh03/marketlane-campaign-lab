@@ -8,6 +8,8 @@ Create separate analyst, manager, approver and viewer accounts using `staff.py`.
 
 The recorded experiment exports in `../evidence/` document the original experiments. The standalone `verify_clean_start.py` check works with an empty local PostgreSQL database and a role with `CREATEDB` permission. It creates disposable data and verifies both a hold and an approved simulated rollout after restart. The default check needs no API key or Codex sign-in. See the [clean setup guide](campaigns/README.md#repeat-the-clean-start-check) for the command.
 
+Use the [synthetic evidence suite](campaigns/README.md#rerun-the-synthetic-evidence-suite) to rerun the broader checks from that same setup, including audience overlap and quiet hours.
+
 ## Optional integration configuration
 
 - **Codex** is the default typed provider when the Codex CLI is available and signed in. Groq is selectable and uses a private API key. Keep keys outside Git. The dashboard reads provider and model overrides from environment variables.

@@ -7,7 +7,7 @@ This independent synthetic test asks whether adding a 10% grocery discount to th
 - **Decision rule:** B must improve profit by at least ₹10 per assigned customer over A, with a single 95% Welch interval above zero, and avoid negative contribution lift versus no email. B may trail A by at most two retained-buyer percentage points and must stay within the 2% opt-out cap. The 354-per-arm experiment is exploratory relative to the planning estimate of 1,570 per arm.
 - **Result:** A had 25 retained buyers at ₹36.67 per assigned customer, B had 27 at ₹29.37, and control had 14 at ₹19.80. B's margin difference versus A was −₹7.30, with a 95% range from −₹25.43 to +₹10.82. The profit gates versus A failed. Three opt-outs in B met the cap. Redemptions used ₹3,713.36 of the ₹5,000 budget. All 118 reserve customers remain on hold. See [results JSON](discount_results.json).
 
-Reproduce against a local synthetic development database by running these in separate steps. The second command requires the exact frozen plan hash emitted by the first.
+Reproduce against a separate local synthetic database. This comparison models an alternative to the original Group 3 experiment for the same audience and dates. The second command requires the exact frozen plan hash emitted by the first. The [synthetic evidence suite](../codebase/campaigns/README.md#rerun-the-synthetic-evidence-suite) creates that separate workspace automatically.
 
 ```powershell
 $registeredDiscount = python -B -X utf8 codebase/campaigns/verify_discount_experiment.py --register | ConvertFrom-Json

@@ -42,3 +42,5 @@ CREATE TABLE IF NOT EXISTS ml_rollout_receipts (
 
 ALTER TABLE ml_rollout_approvals ADD COLUMN IF NOT EXISTS approved_by TEXT;
 ALTER TABLE ml_rollout_receipts ADD COLUMN IF NOT EXISTS outcome TEXT CHECK (outcome IN ('DELIVERED', 'BOUNCED'));
+ALTER TABLE ml_rollout_jobs ADD COLUMN IF NOT EXISTS scheduled_for TIMESTAMPTZ
+    CHECK (scheduled_for IS NULL OR (state = 'QUEUED' AND cost_paise = 0));
