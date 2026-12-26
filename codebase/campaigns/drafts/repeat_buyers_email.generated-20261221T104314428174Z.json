@@ -1,0 +1,48 @@
+{
+  "campaign_id": "repeat-buyers-email",
+  "draft_version": 2,
+  "status": "DRAFT",
+  "mode": "SIMULATED",
+  "objective": "Encourage a repeat purchase among buyers with fewer recent app visits.",
+  "audience": {
+    "segment_id": "group_2",
+    "segment_run_id": "seg-a1da19949c073477",
+    "channel": "EMAIL"
+  },
+  "offer_id": null,
+  "personalization": {
+    "min_orders_in_unique_top_category": 2,
+    "fallback_category_label": "everyday",
+    "fallback_topic_label": "the store"
+  },
+  "variants": {
+    "A": {
+      "theme": "Replenishment",
+      "subject": "{category_subject_prefix}Refresh Your Favorites",
+      "body": "Take a moment to revisit your go‑to items and keep them on hand. Browse {category_topic}."
+    },
+    "B": {
+      "theme": "Discovery",
+      "subject": "{category_subject_prefix}Explore New Possibilities",
+      "body": "Find fresh ideas that match your style and plan a future shopping adventure. Browse {category_topic}."
+    }
+  },
+  "generation": {
+    "provider": "Groq",
+    "model": "openai/gpt-oss-20b",
+    "response_id": "chatcmpl-bd105700-efdc-41de-992f-8c5bf2ee0c40",
+    "prompt_version": "email_drafting_v1",
+    "campaign_brief": {
+      "campaign_objective": "Encourage a repeat purchase among buyers with fewer recent app visits.",
+      "channel": "email",
+      "offer": null,
+      "audience_description": "Repeat buyers with relatively few recent app visits."
+    },
+    "created_at_utc": "2026-12-21T10:43:14.428174+00:00",
+    "input_tokens": 461,
+    "output_tokens": 229,
+    "latency_ms": 757,
+    "requests": 1,
+    "review_status": "PENDING"
+  }
+}

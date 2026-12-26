@@ -1,0 +1,146 @@
+{
+  "repeat-buyers-email-001": {
+    "run_id": "sim-7c0f55f1ba8f143f",
+    "plan": {
+      "mode": "SIMULATED",
+      "seed": 73,
+      "counts": {
+        "A": 250,
+        "B": 250,
+        "CONTROL": 250,
+        "ROLLOUT": 83
+      },
+      "status": "REGISTERED",
+      "analysis": {
+        "method": "Two-sided Fisher exact tests, A vs CONTROL and B vs CONTROL. Analyze once at maturity.",
+        "report": "Report rate and count per arm, absolute lift and a 97.5% Newcombe interval per comparison.",
+        "rollout": "Requires positive lift of at least five percentage points, p <= 0.025, passing guardrails and human approval. If neither variant qualifies, keep rollout on hold.",
+        "denominator": "All assigned customers in each tested arm, including failed deliveries.",
+        "familywise_alpha": 0.05,
+        "alpha_per_comparison": 0.025,
+        "planned_control_rate": 0.1,
+        "minimum_lift_percentage_points": 5
+      },
+      "audience": {
+        "channel": "EMAIL",
+        "segment_id": "group_2",
+        "segment_run_id": "seg-a1da19949c073477"
+      },
+      "offer_id": null,
+      "objective": "Encourage a repeat purchase among buyers with fewer recent app visits.",
+      "guardrails": {
+        "pre_send": "Recheck eligibility. Control stays unmessaged and rollout reserve remains untouched unless approved.",
+        "maximum_opt_out_share_of_assigned_treatment": 0.02,
+        "minimum_contribution_difference_per_assigned_customer_inr": 0
+      },
+      "campaign_id": "repeat-buyers-email",
+      "draft_sha256": "8f9b7dbd5a7a2904ff94735dc4f1c8a0f472c28b42e8584fc3d4c849844e127b",
+      "draft_source": {
+        "preview_file": "repeat_buyers_email.generated-20261221T104314428174Z.json"
+      },
+      "lab_timezone": "Asia/Kolkata",
+      "eligible_as_of": "2026-01-05T10:00:00+05:30",
+      "excluded_count": 374,
+      "primary_metric": "Share of all assigned customers with at least one purchase placed in the purchase window and retained at refund maturity.",
+      "assignment_method": "Sort customer IDs, shuffle with Python random.Random(seed), then allocate A, B, CONTROL, ROLLOUT in order.",
+      "source_group_size": 1207,
+      "assignments_sha256": "7fbff891b322b1e01d12fbb75325576aac022ae4294aaa5ed81ac95121396b7f",
+      "eligibility_checks": [
+        "email opt-in",
+        "no open support case",
+        "no suppression",
+        "below seven-day email cap",
+        "unique synthetic email",
+        "outside quiet hours"
+      ],
+      "feature_cutoff_exclusive": "2026-01-01 00:00:00",
+      "purchase_window_end_exclusive": "2026-01-12T10:00:00+05:30",
+      "refund_maturity_end_exclusive": "2026-01-19T10:00:00+05:30"
+    },
+    "approved_message_copy": {
+      "A": {
+        "body": "Take a moment to revisit your go‑to items and keep them on hand. Browse {category_topic}.",
+        "theme": "Replenishment",
+        "subject": "{category_subject_prefix}Refresh Your Favorites"
+      },
+      "B": {
+        "body": "Find fresh ideas that match your style and plan a future shopping adventure. Browse {category_topic}.",
+        "theme": "Discovery",
+        "subject": "{category_subject_prefix}Explore New Possibilities"
+      }
+    }
+  },
+  "campaign-6a7ae4d5ad5a4b2994a805652a24f688-r1": {
+    "run_id": "sim-acf229b2e893d05f",
+    "plan": {
+      "mode": "SIMULATED",
+      "name": "Reconnect with less-recent buyers (simulated example)",
+      "seed": 73,
+      "counts": {
+        "A": 354,
+        "B": 354,
+        "CONTROL": 354,
+        "ROLLOUT": 118
+      },
+      "status": "REGISTERED",
+      "analysis": {
+        "method": "Two-sided Fisher exact tests, A vs CONTROL and B vs CONTROL, once at maturity.",
+        "sample_size": {
+          "method": "Normal approximation for planning one comparison",
+          "target_power": 0.8,
+          "approximate_power": 0.677,
+          "recommended_per_arm": 461
+        },
+        "familywise_alpha": 0.05,
+        "alpha_per_comparison": 0.025,
+        "planned_control_rate": 0.04,
+        "minimum_lift_percentage_points": 5.0
+      },
+      "audience": {
+        "channel": "EMAIL",
+        "segment_id": "group_3",
+        "segment_run_id": "seg-a1da19949c073477"
+      },
+      "offer_id": null,
+      "objective": "Compare a restock reminder with browsing inspiration for customers who buy less often but still browse.",
+      "guardrails": {
+        "maximum_opt_out_share_of_assigned_treatment": 0.02,
+        "minimum_contribution_difference_per_assigned_customer_inr": 0
+      },
+      "test_offer": null,
+      "campaign_id": "6a7ae4d5-ad5a-4b29-94a8-05652a24f688",
+      "draft_sha256": "205f756b083df9ac1a981de81546d27d53f022970e19cebc5bb61b1130270b28",
+      "draft_source": {
+        "revision": 1,
+        "campaign_id": "6a7ae4d5-ad5a-4b29-94a8-05652a24f688",
+        "approved_sha256": "f70894db884766d2e203b48f6c68a01cd3e2bc81f426a58a7c2156964c50a45f"
+      },
+      "lab_timezone": "Asia/Kolkata",
+      "eligible_as_of": "2026-01-05T10:00:00+05:30",
+      "excluded_count": 409,
+      "primary_metric": "Share of assigned customers with at least one purchase retained at refund maturity.",
+      "audience_sha256": "27d5b9079e66b6bc5c00f8313638092f5a1e563f2a85c95a06135e21fcea05b9",
+      "simulation_seed": 105,
+      "assignment_method": "Sort customer IDs, shuffle with the recorded seed, then allocate A, B, CONTROL and ROLLOUT.",
+      "campaign_revision": 1,
+      "source_group_size": 1589,
+      "assignments_sha256": "4edec516964573d399fb53d1b4e4d003c0788bacb5deded09862876e714fa946",
+      "simulation_version": "repeat-buyer-simulator-v1",
+      "eligibility_rule_version": "email-lab-eligibility-v1",
+      "feature_cutoff_exclusive": "2026-01-01 00:00:00",
+      "simulation_policy_sha256": "6cf6c01932a13e72ccca4a7b153e093fd7b7eee96e16c1185796ba4f0da72ce5",
+      "purchase_window_end_exclusive": "2026-01-12T10:00:00+05:30",
+      "refund_maturity_end_exclusive": "2026-01-19T10:00:00+05:30"
+    },
+    "approved_message_copy": {
+      "A": {
+        "body": "Revisit the essentials you like to keep on hand.",
+        "subject": "Restock your everyday favorites"
+      },
+      "B": {
+        "body": "Explore the store for something that fits your next order.",
+        "subject": "Browse ideas for a fresh routine"
+      }
+    }
+  }
+}

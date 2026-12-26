@@ -1,0 +1,30 @@
+{
+  "campaign_id": "repeat-buyers-email",
+  "draft_version": 1,
+  "status": "DRAFT",
+  "mode": "SIMULATED",
+  "objective": "Encourage a repeat purchase among buyers with fewer recent app visits.",
+  "audience": {
+    "segment_id": "group_2",
+    "segment_run_id": "seg-a1da19949c073477",
+    "channel": "EMAIL"
+  },
+  "offer_id": null,
+  "personalization": {
+    "min_orders_in_unique_top_category": 2,
+    "fallback_category_label": "everyday",
+    "fallback_topic_label": "the store"
+  },
+  "variants": {
+    "A": {
+      "theme": "Replenishment",
+      "subject": "Time to restock your {category_label} essentials?",
+      "body": "Take a look at the {category_label} products you use regularly and see what you’d like to order again."
+    },
+    "B": {
+      "theme": "Discovery",
+      "subject": "Explore {category_label} picks for your next order",
+      "body": "Browse {topic_label} and see what catches your eye for your next order."
+    }
+  }
+}

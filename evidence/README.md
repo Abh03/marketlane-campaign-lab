@@ -1,0 +1,19 @@
+# Evidence index
+
+This is an editable draft. The 26 December 2026 export checks the saved experiments and classroom aggregates before and after reading them. No provider messages were sent during this export.
+
+| File | What it supports |
+| --- | --- |
+| [Cluster profiles](cluster_profiles.csv) | 5,200 customers, segment names, medians and group run ID |
+| [Source audit queries](source_checks.sql) | Cutoff, join grain, duplicate sessions and eligibility spot checks |
+| [Scenario results](scenario_results.csv) | All 24 official outcomes, reproducible checks, actual results and documented limitations |
+| [Experiment plan](experiment_plan.md) and [frozen records](frozen_plans.json) | Design, windows, rules, arm sizes, stored hashes and approved copy |
+| [Experiment results](experiment_results.csv) | Separate simulated experiment rows, retained purchases, margin, confidence interval, failed checks and hold decisions |
+| [Traces](trace.jsonl) | 24 fresh guided queries, archived real provider question traces, explicitly labelled model fixtures and bounded provider usage metadata |
+| [Model usage](model_usage.csv) | Per-call ledger and separately labelled question-level observations. Question traces may overlap the ledger, so use the ledger rows for totals. A blank field means the source did not report it. |
+| [Benchmark measurements](benchmark_measurements.json) and [cost projections](cost_notes.md) | Measured local replay and query latency, and separately labelled monthly estimates |
+| [Cost ledger](tool_cost_ledger.csv) | Usage and provisional pricing by capability. Actual cash-spend fields await account receipts. |
+| [Live integration receipts](live_integration_receipts/README.md) | Redacted hosted readback and personal rehearsal. Classmate evidence remains pending. |
+| [Demo script](demo.md) | Editable eight-minute demonstration draft and deferred live placeholder |
+
+To repeat the saved-record evidence export, run `python -B -X utf8 codebase/export_submission_evidence.py --source-root PATH_TO_WORKING_COPY --check-hosted` from the draft checkout. The working copy needs its running local dashboard and original saved databases. Omit `--check-hosted` if the verified Supabase project is unavailable. The export reads existing records, reruns the simulator in memory and measures guided read-only questions. It does not connect to an email provider.

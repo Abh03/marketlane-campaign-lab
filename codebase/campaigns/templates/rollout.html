@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulated rollout | MarketLane</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/dashboard.css') }}">
+</head>
+<body>
+  {% set on_experiment = true %}
+  {% include "workspace_nav.html" %}
+  <main>
+    <header class="topbar"><a class="discrete-link" href="/experiment?experiment_id={{ experiment_id }}">Back to experiment</a><span>{{ staff.username }} · {{ staff.role | title }}</span></header>
+    <div class="workspace campaign-workspace rollout-workspace">
+      <div class="section-heading"><div>
+        <h1>Simulated rollout</h1><p>{{ plan.name }} · Revision {{ plan.campaign_revision }}</p>
+      </div>{% if is_demo %}<span class="pill neutral">Demo fixture</span>{% endif %}</div>
+      {% if is_demo %}<p class="helper">This walkthrough uses deliberately created test outcomes to show a qualifying result. All delivery receipts are simulated.</p>
+      {% else %}<p class="helper">This workspace records simulated email attempts and outcomes.</p>{% endif %}
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      {% if not report %}
+      <section class="panel campaign-stack"><h2>Results pending</h2><p>Finish the registered simulation and its refund window before requesting a rollout.</p></section>
+      {% elif not candidates and not approval and report.rollout_status == 'HOLD' %}
+      <section class="panel campaign-stack"><h2>Rollout on hold</h2><p>No variant cleared the registered checks. {{ report.rollout_reserve }} customers remain in reserve.</p></section>
+      {% elif approval %}
+      <section class="panel campaign-stack" aria-labelledby="queue-heading">
+        <div class="panel-title"><h2 id="queue-heading">Approved rollout</h2><span>Variant {{ approval.variant }} · {{ approval.run_id }}</span></div>
+        <p>Budget ₹{{ '%.2f' | format(approval.budget_paise / 100) }} · Committed ₹{{ '%.2f' | format(committed / 100) }}</p>
+        <p class="helper">Approved{% if approval.approved_by %} by {{ approval.approved_by }}{% endif %} at {{ lab_time(approval.approved_at) }}. Only the registered reserve was queued.</p>
+        <dl class="split-grid rollout-counts">
+          {% for key, label in [('QUEUED','Queued'), ('RESERVED','Reserved'), ('SIMULATED','Simulated attempts'), ('BLOCKED','Blocked')] %}
+          <div><dt>{{ label }}</dt><dd>{{ totals.get(key, 0) }}</dd></div>{% endfor %}
+        </dl>
+        {% if view.outcomes %}<p>{% for row in view.outcomes %}{{ outcomes.get(row.outcome, 'Outcome unavailable') }} · {{ row.customers }}{% if not loop.last %} &nbsp; {% endif %}{% endfor %}</p>{% endif %}
+        <details><summary>Approved message</summary><p><strong>{{ approval.message.subject }}</strong></p><p>{{ approval.message.body }}</p></details>
+        {% if staff.role == 'MANAGER' and (totals.QUEUED or totals.RESERVED) %}
+        <form class="campaign-form" method="post" action="{{ url }}/queue">
+          <div class="campaign-grid">
+            <label>Lab time (Asia/Kolkata)<input type="datetime-local" name="at" value="{{ clock }}" required></label>
+            <label>Customers per batch<input type="number" name="count" min="1" max="{{ max_batch }}" value="{{ [totals.QUEUED + totals.RESERVED, 10] | min }}" required></label>
+          </div>
+          <div class="campaign-links">
+            <button class="button primary" type="submit" name="operation" value="process-all">Process entire simulated queue</button>
+            {% if totals.QUEUED %}<button class="button quiet" type="submit" name="operation" value="reserve">Reserve only</button>{% endif %}
+            <button class="button quiet" type="submit" name="operation" value="process">Process simulated queue batch</button>
+          </div>
+          <p class="helper">Processing resumes saved reservations first and rechecks eligibility and budget for each customer. The entire queue may take a moment. If interrupted, reopen this page to resume the remaining jobs.</p>
+        </form>
+        {% endif %}
+      </section>
+      <section class="panel campaign-stack" aria-labelledby="receipts-heading">
+        <h2 id="receipts-heading">Customer queue and delivery records</h2>
+        <nav class="campaign-links" aria-label="Queue status filter">
+          <a class="discrete-link" href="{{ url }}" {% if not view.filter %}aria-current="page"{% endif %}>All</a>
+          {% for key, label in states.items() %}<a class="discrete-link" href="{{ url }}?state={{ key }}" {% if view.filter == key %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+        </nav>
+        <div class="table-wrap"><table class="results-table">
+          <thead><tr><th scope="col">Customer</th><th scope="col">Queue status</th><th scope="col">Delivery outcome</th><th scope="col">Attempt time</th><th scope="col">Record</th></tr></thead>
+          <tbody>{% for job in view.rows %}<tr>
+            <th scope="row">{{ job.customer_id }}</th>
+            <td>{{ states[job.state] }}{% if job.reason %}<p class="helper">{{ reasons.get(job.reason, job.reason) }}</p>{% endif %}</td>
+            <td>{{ outcomes.get(job.outcome, 'Outcome unavailable' if job.attempted_at else '—') }}</td><td>{{ lab_time(job.attempted_at) }}</td>
+            <td><details><summary>{{ job.request_key[:10] }}</summary><p class="rollout-key">{{ job.request_key }}</p>
+              {% if job.checked_at %}<p>Checked {{ lab_time(job.checked_at) }}</p>{% endif %}
+              {% if job.evidence.consent_id %}<p>Consent record {{ job.evidence.consent_id }}</p>{% endif %}
+              {% if job.evidence.stock_id %}<p>Stock record {{ job.evidence.stock_id }}</p>{% endif %}
+              <p>Committed ₹{{ '%.2f' | format(job.cost_paise / 100) }}</p>
+            </details></td>
+          </tr>{% else %}<tr><td colspan="5">No jobs match this status.</td></tr>{% endfor %}</tbody>
+        </table></div>
+        {% if view.pages > 1 %}<div class="campaign-links">
+          {% if view.page > 1 %}<a class="discrete-link" href="{{ url }}?page={{ view.page - 1 }}&amp;state={{ view.filter }}">Previous</a>{% endif %}
+          <span>Page {{ view.page }} of {{ view.pages }}</span>
+          {% if view.page < view.pages %}<a class="discrete-link" href="{{ url }}?page={{ view.page + 1 }}&amp;state={{ view.filter }}">Next</a>{% endif %}
+        </div>{% endif %}
+      </section>
+      {% else %}
+      <section class="panel campaign-stack" aria-labelledby="review-heading"><h2 id="review-heading">Awaiting rollout approval</h2>
+        <p>{{ report.rollout_reserve }} customers in reserve. The registered checks qualified variant {{ choices.keys() | join(' and ') }} for human review.</p>
+        <div class="campaign-grid">{% for arm, message in choices.items() %}
+          <section class="panel campaign-stack"><h3>Variant {{ arm }}</h3><strong>{{ message.subject }}</strong><p>{{ message.body }}</p></section>
+        {% endfor %}</div>
+        {% if staff.role == 'APPROVER' %}
+        <form class="campaign-form" method="post" action="{{ url }}/approve">
+          <div class="campaign-grid">
+            <label>Variant<select name="variant" required>{% for arm in choices %}<option>{{ arm }}</option>{% endfor %}</select></label>
+            <label>Rollout budget (INR)<input name="budget" inputmode="decimal" value="{{ budget }}" required></label>
+            <label>Approval lab time (Asia/Kolkata)<input type="datetime-local" name="at" value="{{ clock }}" required></label>
+          </div>
+          <button class="button primary" type="submit">Approve simulated rollout</button>
+          <p class="helper">Approval queues the reserve. A manager can then process the simulated queue.</p>
+        </form>
+        {% endif %}
+      </section>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "mode": "LIVE_TEST_PERSONAL",
+  "receipts": [
+    {
+      "rehearsal_record": "R1",
+      "provider_name": null,
+      "attempted_at": "2026-12-23T11:48:58.663088+05:45",
+      "accepted_at": "2026-12-23T11:48:59.851064+05:45",
+      "status": "ACCEPTED",
+      "consented_at": "2026-12-23T11:47:34.487511+05:45",
+      "opted_out_at": null,
+      "catalog_actions": 1
+    },
+    {
+      "rehearsal_record": "R2",
+      "provider_name": null,
+      "attempted_at": "2026-12-23T11:48:59.919012+05:45",
+      "accepted_at": "2026-12-23T11:49:01.524483+05:45",
+      "status": "ACCEPTED",
+      "consented_at": "2026-12-23T11:48:23.429273+05:45",
+      "opted_out_at": "2026-12-23T11:50:20.772505+05:45",
+      "catalog_actions": 1
+    }
+  ]
+}

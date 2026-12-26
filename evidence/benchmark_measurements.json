@@ -1,0 +1,34 @@
+{
+  "captured_on": "2026-12-26",
+  "simulation_replay": [
+    {
+      "experiment_id": "repeat-buyers-email-001",
+      "customers_per_run": 750,
+      "runs_s": [
+        0.3775,
+        0.3443,
+        0.2962
+      ],
+      "median_s": 0.3443
+    },
+    {
+      "experiment_id": "campaign-6a7ae4d5ad5a4b2994a805652a24f688-r1",
+      "customers_per_run": 1062,
+      "runs_s": [
+        0.1942,
+        0.2052,
+        0.2427
+      ],
+      "median_s": 0.2052
+    }
+  ],
+  "guided_questions": 24,
+  "guided_latency_ms": {
+    "mean": 87.34,
+    "median": 80.05,
+    "min": 41.4,
+    "max": 269.0
+  },
+  "live_peer_sends_in_this_measurement": 0,
+  "trace_count": 68
+}

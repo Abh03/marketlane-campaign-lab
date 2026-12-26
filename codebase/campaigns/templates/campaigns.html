@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Campaigns | MarketLane</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/dashboard.css') }}">
+</head>
+<body>
+  {% set on_campaigns = true %}
+  {% include "workspace_nav.html" %}
+  <main>
+    <header class="topbar">
+      <a class="discrete-link" href="/campaigns">Campaigns</a>
+      {% if staff %}<form method="post" action="/staff/sign-out" class="staff-bar">
+        <span>{{ staff.username }} · {{ staff.role | title }}</span><button class="button quiet" type="submit">Sign out</button>
+      </form>{% endif %}
+    </header>
+    <div class="workspace campaign-workspace">
+      {% if section == 'sign-in' %}
+      <div class="section-heading"><div><h1>Staff sign-in</h1><p>Sign in to open the campaign workspace.</p></div></div>
+      <form class="panel campaign-form sign-in-form" method="post" action="/staff/sign-in">
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <label>Username<input name="username" maxlength="40" autocomplete="username" required></label>
+        <label>Password<input name="password" type="password" maxlength="128" autocomplete="current-password" required></label>
+        <button class="button primary" type="submit">Sign in</button>
+      </form>
+      {% elif section == 'list' %}
+      <div class="section-heading"><div><h1>Campaigns</h1><p>Draft and approve simulated email campaigns.</p></div>
+        {% if can_write %}<a class="button primary" href="/campaigns/new">New campaign</a>{% endif %}
+      </div>
+      <section class="panel campaign-stack">
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        {% if groups_verified %}<p role="status">Customer groups rebuilt from the student pack and matched the active run.</p>{% endif %}
+        <div class="panel-title"><h2>Customer groups</h2><span>{{ groups_run.run_id }}</span></div>
+        <p class="helper">The dashboard builds profiles from the student pack and groups customers by how recently they ordered, how often they ordered, and how often they browsed.</p>
+        <div class="campaign-links">
+          <a class="discrete-link" href="/#audience">View groups and eligibility</a>
+          {% if staff.role == 'MANAGER' %}<form method="post" action="/campaigns/customer-groups">
+            <button class="button quiet" type="submit">Rebuild and check groups</button>
+          </form>{% endif %}
+        </div>
+      </section>
+      <section class="panel campaign-stack">
+        {% if campaigns %}
+        <div class="table-wrap"><table class="results-table"><thead><tr><th scope="col">Campaign</th><th scope="col">Group</th><th scope="col">Revision</th><th scope="col">Status</th><th scope="col">Next step</th></tr></thead>
+          <tbody>{% for row in campaigns %}<tr>
+            {% set step = steps[row.campaign_id] %}
+            <th scope="row"><a class="discrete-link" href="/campaigns/{{ row.campaign_id }}">{{ row.content.name }}</a></th>
+            <td>{{ groups[row.content.group_id] }}</td><td>{{ row.revision }}</td><td>{{ step[0] }}</td>
+            <td><a class="discrete-link" href="{{ step[2] }}">{{ step[1] }}</a></td>
+          </tr>{% endfor %}</tbody>
+        </table></div>
+        {% else %}<p>No campaigns have been created in this workspace.</p>{% endif %}
+      </section>
+      {% elif section == 'edit' %}
+      <div class="section-heading"><div><h1>{{ 'Edit campaign' if campaign else 'New campaign' }}</h1><p>{{ 'Saving creates a new draft revision.' if campaign else 'Choose who the email is for and what you want to test.' }}</p></div></div>
+      <form class="panel campaign-form" method="post" action="{{ '/campaigns/' ~ campaign.campaign_id ~ '/edit' if campaign else '/campaigns' }}">
+        {% if campaign %}<input type="hidden" name="revision" value="{{ campaign.revision }}"><input type="hidden" name="campaign_id" value="{{ campaign.campaign_id }}">{% endif %}
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        {% if suggestion %}<p role="status">{{ suggestion }}</p>{% endif %}
+        <label>Campaign name<input name="name" maxlength="80" value="{{ values.name or '' }}" required></label>
+        <label>Objective<input name="objective" maxlength="240" value="{{ values.objective or '' }}" required></label>
+        <div class="campaign-grid">
+          <label>Customer group<select name="group_id" required>{% for key, label in groups.items() %}
+            <option value="{{ key }}" {% if values.group_id == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select></label>
+          <label>Catalog offer<select name="offer_id" id="campaign-offer"><option value="">No offer</option>
+            {% for offer in offers %}<option value="{{ offer.offer_id }}" {% if values.offer_id == offer.offer_id %}selected{% endif %}>{{ offer.category }} · {{ (offer.discount_pct * 100) | round | int }}% ({{ offer.offer_id }})</option>{% endfor %}
+          </select></label>
+        </div>
+        <details><summary>Preview customer eligibility by group</summary>
+          <ul class="campaign-offer-list">{% for key, label in groups.items() %}
+            <li><a class="discrete-link" href="/campaigns/audience/{{ key }}" target="_blank" rel="noopener">{{ label }} (opens a new tab)</a></li>
+          {% endfor %}</ul>
+        </details>
+        <details><summary>Offer terms and catalog limits</summary>
+          <ul class="campaign-offer-list">{% for offer in offers %}<li>{{ offer.offer_id }} · {{ terms_line(offer) }} Catalog budget INR {{ '%.2f' | format(offer.budget_limit_inr) }}.</li>{% endfor %}</ul>
+        </details>
+        <label>Requested subsidy budget (INR)<input name="budget" inputmode="decimal" maxlength="12" value="{{ values.budget or '' }}" aria-describedby="budget-help"></label>
+        <p id="budget-help" class="helper">Leave blank for a no-offer campaign. Offer wording is added from the catalog.</p>
+        <div class="campaign-links">
+          <button class="button quiet" type="submit" formaction="/campaigns/suggest-draft" name="suggestion" value="starter" formnovalidate>Fill starter emails</button>
+          <button class="button quiet" type="submit" formaction="/campaigns/suggest-draft" name="suggestion" value="ai" formnovalidate>Draft with AI</button>
+        </div>
+        <div class="campaign-grid">
+          {% for arm in ('A', 'B') %}<fieldset class="campaign-form"><legend>Email {{ arm }}</legend>
+            <label>Subject<input name="subject_{{ arm }}" maxlength="80" value="{{ values.get('subject_' ~ arm, '') }}" required></label>
+            <label>Body<textarea name="body_{{ arm }}" rows="5" maxlength="240" required>{{ values.get('body_' ~ arm, '') }}</textarea></label>
+          </fieldset>{% endfor %}
+        </div>
+        <button class="button primary" type="submit">Save draft</button>
+      </form>
+      {% elif section == 'detail' %}
+      {% set content = campaign.content %}{% set state = campaign_state(campaign) %}
+      <div class="section-heading"><div><h1>{{ content.name }}</h1><p>{{ content.objective }}</p></div>
+        {% if latest and can_write %}<a class="button quiet" href="/campaigns/{{ campaign.campaign_id }}/edit">Edit as new revision</a>{% endif %}
+      </div>
+      <section class="panel campaign-stack" aria-labelledby="next-step-heading">
+        <div class="panel-title"><h2 id="next-step-heading">Next step</h2><span>{{ step[0] }}</span></div>
+        <p><a class="discrete-link" href="{{ step[2] }}">{{ step[1] }}</a></p>
+      </section>
+      <div class="campaign-grid campaign-detail">
+        <section class="panel campaign-stack"><h2>{{ state }} · Revision {{ campaign.revision }}</h2>
+          <p>{{ groups[content.group_id] }} · Simulated email</p>
+          <p><strong>{{ eligible }}</strong> eligible · <strong>{{ audience.members | length - eligible }}</strong> excluded</p>
+          <a class="discrete-link" href="/campaigns/audience/{{ content.group_id }}?campaign_id={{ campaign.campaign_id }}&amp;revision={{ campaign.revision }}">Review audience and exclusions</a>
+          <p class="helper">Lab start {{ audience.starts_at }} {{ audience.timezone }}</p>
+          {% if revisions | length > 1 %}<nav class="campaign-links" aria-label="Campaign revisions">{% for item in revisions %}
+            {% if item.revision == campaign.revision %}<span>Revision {{ item.revision }}</span>{% else %}<a class="discrete-link" href="?revision={{ item.revision }}">Revision {{ item.revision }}</a>{% endif %}
+          {% endfor %}</nav>{% endif %}
+        </section>
+        <section class="panel campaign-stack"><h2>Offer and budget</h2>
+          {% if content.offer %}<p>{{ content.offer_id }} · {{ terms_line(content.offer.terms) }}</p>
+          <p>Requested subsidy INR {{ '%.2f' | format(content.budget_paise / 100) }}.</p>
+          <p class="helper">Catalog limit INR {{ '%.2f' | format(content.offer.terms.budget_limit_inr) }}. Example in-stock item {{ content.offer.stock_example.sku }}.</p>
+          {% else %}<p>No offer selected.</p>{% endif %}
+        </section>
+      </div>
+      <div class="campaign-grid campaign-detail">{% for arm, copy in content.variants.items() %}
+        <section class="panel campaign-stack"><h2>Email {{ arm }}</h2><strong>{{ copy.subject }}</strong><p>{{ copy.body }}</p></section>
+      {% endfor %}</div>
+      <section class="panel campaign-stack" id="campaign-review"><h2>Review history</h2>
+        <p>Draft saved by {{ campaign.saved_by }}.</p>
+        {% for action, label in [('REQUEST_REVIEW', 'Review requested'), ('APPROVE', 'Approved'), ('REJECT', 'Returned'), ('SCHEDULE', 'Test plan scheduled')] %}
+          {% if action in campaign.actions %}<p>{{ label }} by {{ campaign.actions[action].actor }}.{% if action == 'REJECT' %} {{ campaign.actions[action].detail.note }}{% endif %}</p>{% endif %}
+        {% endfor %}
+        {% if state == 'Scheduled' %}<p class="helper">Planned for {{ campaign.actions.SCHEDULE.detail.starts_at }} {{ campaign.actions.SCHEDULE.detail.timezone }}.</p>{% endif %}
+        {% if latest %}
+          {% if staff.role == 'MANAGER' and state in ['Draft', 'Approved'] %}
+            <form action="/campaigns/{{ campaign.campaign_id }}/action" method="post">
+              <input type="hidden" name="revision" value="{{ campaign.revision }}">
+              <button class="button primary" type="submit" name="action" value="{{ 'REQUEST_REVIEW' if state == 'Draft' else 'SCHEDULE' }}">{{ 'Request approval' if state == 'Draft' else 'Schedule test plan' }}</button>
+            </form>
+          {% elif staff.role == 'APPROVER' and state == 'Awaiting approval' %}
+            <form action="/campaigns/{{ campaign.campaign_id }}/action" method="post">
+              <input type="hidden" name="revision" value="{{ campaign.revision }}">
+              <button class="button primary" type="submit" name="action" value="APPROVE">Approve revision</button>
+            </form>
+            <form class="campaign-form" action="/campaigns/{{ campaign.campaign_id }}/action" method="post">
+              <input type="hidden" name="revision" value="{{ campaign.revision }}">
+              <label>Reason for returning the draft<input name="note" maxlength="240" required></label>
+              <button class="button quiet" type="submit" name="action" value="REJECT">Return for edits</button>
+            </form>
+          {% endif %}
+        {% endif %}
+      </section>
+      {% if state == 'Scheduled' %}
+      <section class="panel campaign-stack campaign-experiment" id="campaign-experiment"><h2>Experiment</h2>
+        {% if experiment %}
+          <a class="discrete-link" href="/experiment?experiment_id={{ experiment.experiment_id }}">Open saved experiment</a>
+        {% elif design %}
+          <p class="helper">The suggested split puts {{ design.per_arm }} customers in each test group, with the rest in reserve. About {{ design.target }} per group would give an 80% chance of detecting the suggested lift in one comparison under the planning assumptions.</p>
+          <form class="campaign-form" action="/campaigns/{{ campaign.campaign_id }}/experiment" method="post">
+            <input type="hidden" name="revision" value="{{ campaign.revision }}">
+            <div class="campaign-grid">
+              <label>Customers per test group<input name="per_arm" type="number" min="2" max="{{ (eligible - 1) // 3 }}" value="{{ design.per_arm }}" required></label>
+              <label>Assumed no-email purchase rate (%)<input name="control_pct" type="number" min="0.1" max="99.9" step="0.1" value="{{ design.control_pct }}" required></label>
+              <label>Smallest useful lift (percentage points)<input name="lift_pct" type="number" min="0.1" max="99.9" step="0.1" value="{{ design.lift_pct }}" required></label>
+              <label>Assignment seed<input name="seed" type="number" min="0" max="4294967295" value="{{ design.seed }}" required></label>
+            </div>
+            <p class="helper">The suggested control rate uses {{ design.buyers }} weekly buyers across {{ design.weekly_slots }} eligible customer-weeks of history. It is a planning estimate and these historical purchases may include past marketing.</p>
+            <p class="helper">The seed is a number used to reproduce the random assignment. Registration saves these choices before any outcomes are generated.</p>
+            <button class="button primary" type="submit">Register experiment</button>
+          </form>
+        {% elif eligible < 7 %}<p>Too few eligible customers to form the three test groups and a reserve.</p>
+        {% else %}<p>A manager can register this experiment.</p>{% endif %}
+      </section>
+      {% endif %}
+      {% elif section == 'audience' %}
+      {% set tail = ('&campaign_id=' ~ campaign_id ~ '&revision=' ~ revision) if campaign_id else '' %}
+      <div class="section-heading"><div><h1>{{ groups[snapshot.group_id] }}</h1><p>{{ 'Audience saved for review' if frozen else 'Audience preview at the lab start' }} · {{ eligible }} eligible · {{ snapshot.members | length - eligible }} excluded</p></div></div>
+      <section class="panel campaign-stack">
+        <p class="helper">{{ snapshot.starts_at }} {{ snapshot.timezone }} · {{ snapshot.segment_run_id }}</p>
+        {% if summary %}<ul class="reasons">{% for reason, count in summary.items() | sort %}<li>{{ reason }} <strong>{{ count }}</strong></li>{% endfor %}</ul>{% endif %}
+        <nav class="campaign-links" aria-label="Eligibility filter">{% for key in ['all', 'eligible', 'excluded'] %}
+          {% if key == status %}<strong>{{ key | title }}</strong>{% else %}<a class="discrete-link" href="?status={{ key }}{{ tail }}">{{ key | title }}</a>{% endif %}
+        {% endfor %}</nav>
+        <div class="table-wrap"><table class="results-table"><thead><tr><th scope="col">Customer</th><th scope="col">Eligibility</th></tr></thead>
+          <tbody>{% for row in members %}<tr><th scope="row">{{ row.customer_id }}</th><td>{{ row.reasons | join(' · ') if row.reasons else 'Eligible' }}</td></tr>
+          {% else %}<tr><td colspan="2">No customers match this filter.</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <div class="campaign-links">
+          {% if page > 1 %}<a class="discrete-link" href="?status={{ status }}&amp;page={{ page - 1 }}{{ tail }}">Previous</a>{% endif %}
+          <span>Page {{ page }} of {{ pages }}</span>
+          {% if page < pages %}<a class="discrete-link" href="?status={{ status }}&amp;page={{ page + 1 }}{{ tail }}">Next</a>{% endif %}
+        </div>
+        {% if campaign_id %}<a class="discrete-link" href="/campaigns/{{ campaign_id }}?revision={{ revision }}">Back to campaign</a>{% endif %}
+      </section>
+      {% else %}
+      <div class="section-heading"><div><h1>Campaign needs review</h1><p role="alert">{{ error }}</p></div></div>
+      <a class="discrete-link" href="/campaigns/{{ campaign_id }}">Open the current campaign</a>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

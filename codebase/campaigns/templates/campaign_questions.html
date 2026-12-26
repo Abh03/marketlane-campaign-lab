@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Questions Across Campaigns | MarketLane</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/dashboard.css') }}">
+</head>
+<body>
+  {% set on_questions = true %}
+  {% include "workspace_nav.html" %}
+  <main>
+    <header class="topbar"><a class="discrete-link" href="/questions">Marketing Questions</a><span>Staff · Read-only</span></header>
+    <div class="workspace campaign-workspace">
+      <div class="section-heading"><div><h1>Questions across campaigns</h1><p>Compare saved simulation results and inspect the records behind each answer.</p></div></div>
+      <section class="panel campaign-stack" aria-labelledby="ask-campaign-heading">
+        <h2 id="ask-campaign-heading">Ask a question</h2>
+        <form class="campaign-form" method="post" action="/questions/campaigns">
+          <label>Your question<textarea name="question" required maxlength="{{ question_limit }}" rows="3" placeholder="Why did variant B miss rollout in both experiments?">{{ question }}</textarea></label>
+          <div class="campaign-grid">
+            <label>Campaign<select name="campaign"><option value="">Find by name in my question</option>
+              {% for campaign in campaigns %}<option value="{{ campaign.experiment_id }}" {% if selected == campaign.experiment_id %}selected{% endif %}>{{ campaign.title }}</option>{% endfor %}
+            </select></label>
+            <label>Compare with<select name="compare_to"><option value="">Optional second campaign</option>
+              {% for campaign in campaigns %}<option value="{{ campaign.experiment_id }}" {% if compare_to == campaign.experiment_id %}selected{% endif %}>{{ campaign.title }}</option>{% endfor %}
+            </select></label>
+          </div>
+          <label>AI provider<select name="provider">{% for key, label in providers.items() %}
+            <option value="{{ key }}" {% if selected_provider == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+          <button class="button primary" type="submit">Ask with AI</button>
+        </form>
+      </section>
+      {% if answer %}
+      <section class="panel campaign-stack campaign-experiment" aria-labelledby="campaign-answer-heading">
+        <div class="panel-title"><h2 id="campaign-answer-heading">Answer</h2>{% if answer.records %}<span class="pill neutral">Simulated records</span>{% endif %}</div>
+        {% if answer.message %}<p class="helper" role="status">{{ answer.message }}</p>{% endif %}
+        {% for paragraph in answer.paragraphs %}<p class="question-summary" data-campaign-answer>{{ paragraph }}</p>{% endfor %}
+        {% if answer.writer %}<p class="helper">Written from checked facts · {{ answer.writer.provider }} · {{ answer.writer.model }}</p>{% endif %}
+        {% if answer.records %}
+        <h3>Supporting records</h3>
+        {% for record in answer.records %}<details class="question-evidence" open data-campaign-run="{{ record.run_id }}">
+          <summary>{{ record.title }}</summary>
+          <p>Run <strong>{{ record.run_id }}</strong> · <a class="discrete-link" href="{{ record.url }}">Open saved records</a></p>
+          <ul>{% for label, value in record.values %}<li>{{ label }} · {{ value }}</li>{% endfor %}</ul>
+          <p class="helper">{{ record.sources | join(' · ') }}</p>
+        </details>{% endfor %}
+        {% endif %}
+      </section>
+      {% endif %}
+      <section class="panel campaign-stack campaign-experiment" aria-labelledby="campaign-guides-heading">
+        <h2 id="campaign-guides-heading">Guided answers</h2>
+        <p class="helper">Pick one or two campaigns to see checked records without using a model.</p>
+        <form class="campaign-form" method="post" action="/questions/campaigns">
+          <div class="campaign-grid">
+            <label>Campaign<select name="campaign" required><option value="">Choose a campaign</option>
+              {% for campaign in campaigns %}<option value="{{ campaign.experiment_id }}" {% if selected == campaign.experiment_id %}selected{% endif %}>{{ campaign.title }}</option>{% endfor %}
+            </select></label>
+            <label>Compare with<select name="compare_to"><option value="">Optional second campaign</option>
+              {% for campaign in campaigns %}<option value="{{ campaign.experiment_id }}" {% if compare_to == campaign.experiment_id %}selected{% endif %}>{{ campaign.title }}</option>{% endfor %}
+            </select></label>
+          </div>
+          <label>Question<select name="guide">{% for key, entry in guided.items() %}<option value="{{ key }}">{{ entry[3] }}</option>{% endfor %}</select></label>
+          <button class="button quiet" type="submit">Show saved records</button>
+        </form>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

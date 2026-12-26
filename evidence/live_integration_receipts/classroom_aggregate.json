@@ -1,0 +1,15 @@
+{
+  "mode": "LIVE_TEST",
+  "source": "saved local classroom records",
+  "personal_rehearsal": {
+    "accepted": 2,
+    "visitors": 2,
+    "opted_out": 1
+  },
+  "classmate_demo": {
+    "classmates": 0,
+    "approvals": 0,
+    "classmate_sends": 0
+  },
+  "classmate_demo_status": "DEFERRED"
+}

@@ -1,0 +1,12 @@
+<aside class="rail">
+  <a class="brand" href="{{ url_for('index').path }}"><span class="brand-mark" aria-hidden="true">M</span><span>MarketLane<small>Campaign Studio</small></span></a>
+  <nav aria-label="Workspace">
+    <a href="{{ url_for('index').path }}#audience">Audience</a>
+    <a href="{{ url_for('index').path }}#draft">Email draft</a>
+    <a href="{{ url_for('campaigns').path }}" {% if on_campaigns %}aria-current="page"{% endif %}>Campaigns</a>
+    <a href="{{ url_for('experiment_results').path }}" {% if on_experiment %}aria-current="page"{% endif %}>Experiment &amp; Results</a>
+    <a href="{{ url_for('classroom').path }}" {% if on_classroom %}aria-current="page"{% endif %}>Classroom test</a>
+    <a href="{{ url_for('marketing_questions').path }}" {% if on_questions %}aria-current="page"{% endif %}>Marketing Questions</a>
+  </nav>
+  <div class="rail-context"><span class="status-dot"></span> Simulated lab</div>
+</aside>

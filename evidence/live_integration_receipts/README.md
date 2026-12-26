@@ -1,0 +1,5 @@
+# Redacted live integration evidence
+
+- [Hosted PostgreSQL readback](supabase_readback.json) confirms that the Supabase demo contains the one saved campaign revision and the one saved viewer denial. The verification restarted the local dashboard against the same remote database and reopened that revision. The hosted dataset contains synthetic demo records. No connection string, certificate or project credentials are included.
+- [Classroom aggregate](classroom_aggregate.json) records two personal rehearsal provider acceptances, two catalog visitors and one opt-out. The [timestamped rehearsal records](personal_rehearsal_receipts.json) use neutral labels and omit destinations and provider identifiers. These were personal inboxes. Actual classmate recipients, approvals and sends are all zero. Provider acceptance and observed recipient actions are separate observations.
+- To complete the live peer requirement, collect redacted provider request/receipt evidence and recipient-side action proof after the deferred demonstration is approved. Keep real destinations, link tokens, consent secrets and provider credentials out of this directory.

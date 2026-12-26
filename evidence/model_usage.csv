@@ -1,0 +1,41 @@
+﻿run_id,purpose,timestamp,mode,provider,model,input_tokens,output_tokens,cached_tokens,calls,latency_ms,status,currency,gross_cost,cash_cost,trace_id
+,Provider attempt in local dashboard ledger,2026-12-26T11:27:37.213000+05:45,observed-provider-ledger,groq,openai/gpt-oss-20b,583,73,,1,605,COMPLETED,USD,,,ledger-1
+,Provider attempt in local dashboard ledger,2026-12-26T11:27:37.270330+05:45,observed-provider-ledger,codex,gpt-6-luna,11863,54,,1,4776,COMPLETED,USD,,,ledger-2
+,Provider attempt in local dashboard ledger,2026-12-26T11:27:38.049397+05:45,observed-provider-ledger,groq,openai/gpt-oss-20b,417,54,,1,599,COMPLETED,USD,,,ledger-3
+,Provider attempt in local dashboard ledger,2026-12-26T11:27:42.272312+05:45,observed-provider-ledger,codex,gpt-6-luna,11707,30,,1,4512,COMPLETED,USD,,,ledger-4
+,Provider attempt in local dashboard ledger,2026-12-26T11:33:14.588088+05:45,observed-provider-ledger,codex,gpt-6.1-sol,12552,70,,1,5835,COMPLETED,USD,,,ledger-5
+,Provider attempt in local dashboard ledger,2026-12-26T11:33:20.636732+05:45,observed-provider-ledger,codex,gpt-6.1-sol,12396,30,,1,4499,COMPLETED,USD,,,ledger-6
+,Provider attempt in local dashboard ledger,2026-12-26T11:33:25.563764+05:45,observed-provider-ledger,codex,gpt-6-luna,11863,54,,1,5486,COMPLETED,USD,,,ledger-7
+,Provider attempt in local dashboard ledger,2026-12-26T11:33:31.406152+05:45,observed-provider-ledger,codex,gpt-6-luna,11709,30,,1,4431,COMPLETED,USD,,,ledger-8
+,Provider attempt in local dashboard ledger,2026-12-26T11:33:36.371608+05:45,observed-provider-ledger,codex,gpt-6.1-sol,12552,73,,1,5273,COMPLETED,USD,,,ledger-9
+,Provider attempt in local dashboard ledger,2026-12-26T11:33:41.847880+05:45,observed-provider-ledger,codex,gpt-6.1-sol,,,,1,2965,FAILED,USD,,,ledger-10
+,Provider attempt in local dashboard ledger,2026-12-26T11:33:45.236235+05:45,observed-provider-ledger,codex,gpt-6.1-sol,,,,1,3064,FAILED,USD,,,ledger-11
+,Provider attempt in local dashboard ledger,2026-12-26T11:33:48.697772+05:45,observed-provider-ledger,codex,gpt-6-luna,,,,1,2891,FAILED,USD,,,ledger-12
+,Provider attempt in local dashboard ledger,2026-12-26T11:33:52.322186+05:45,observed-provider-ledger,codex,gpt-6.1-sol,,,,1,3043,FAILED,USD,,,ledger-13
+,Provider attempt in local dashboard ledger,2026-12-26T11:35:43.623553+05:45,observed-provider-ledger,codex,gpt-6-luna,11862,59,,1,5153,COMPLETED,USD,,,ledger-14
+,Provider attempt in local dashboard ledger,2026-12-26T11:35:48.992985+05:45,observed-provider-ledger,codex,gpt-6-luna,11674,33,,1,4937,COMPLETED,USD,,,ledger-15
+,Provider attempt in local dashboard ledger,2026-12-26T11:35:54.272328+05:45,observed-provider-ledger,codex,gpt-6.1-sol,12551,59,,1,5260,COMPLETED,USD,,,ledger-16
+,Provider attempt in local dashboard ledger,2026-12-26T11:35:57.492147+05:45,observed-provider-ledger,codex,gpt-6-luna,12144,22,,1,4255,COMPLETED,USD,,,ledger-17
+,Provider attempt in local dashboard ledger,2026-12-26T11:35:59.765575+05:45,observed-provider-ledger,codex,gpt-6.1-sol,12367,33,,1,4921,COMPLETED,USD,,,ledger-18
+,Provider attempt in local dashboard ledger,2026-12-26T11:36:05.139536+05:45,observed-provider-ledger,codex,gpt-6.1-sol,12555,59,,1,5633,COMPLETED,USD,,,ledger-19
+,Provider attempt in local dashboard ledger,2026-12-26T11:36:10.969653+05:45,observed-provider-ledger,codex,gpt-6.1-sol,12363,48,,1,5678,COMPLETED,USD,,,ledger-20
+,How many student pack sends were attempted from 5 November 2025 through 5 December 2025?,,observed-question-trace,codex,Codex CLI · gpt-6-luna,12122,22,,1,4907.4,200,USD,,,live-codex-01
+,How many historical sends did we attempt in December 2025?,,observed-question-trace,codex,Codex CLI · gpt-6-luna,12113,22,,1,4858.6,200,USD,,,live-codex-02
+,How many simulated sends did we attempt between 2026-01-04 and 2026-01-05?,,observed-question-trace,codex,Codex CLI · gpt-6-luna,12126,44,,1,5685.6,200,USD,,,live-codex-03
+,"Why is B still on hold, and did the personal rehearsal show any purchases?",,observed-question-trace,codex,Codex CLI · gpt-6-luna,23827,61,,2,9591.8,200,USD,,,live-codex-04
+,Have either of our emails earned rollout for the repeat buyers with fewer app visits?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,732,50,,1,1727.2,200,USD,,,live-groq-01
+,What does the experiment say about scaling for the less recent buyers who still browse?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,732,47,,1,637.5,200,USD,,,live-groq-02
+,Why did cu004589 miss the audience?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,725,30,,1,695.6,200,USD,,,live-groq-03
+,Was CU999999 eligible for the registered experiment?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,726,40,,1,482.3,200,USD,,,live-groq-04
+,"How many send attempts are in the student pack history on December 5, 2025?",,observed-question-trace,groq,Groq · openai/gpt-oss-20b,735,35,,1,668.2,200,USD,,,live-groq-05
+,What did the project simulate sending on 5 January 2026?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,730,36,,1,714.2,200,USD,,,live-groq-06
+,Which customers clicked in the simulation?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,723,53,,1,855.6,200,USD,,,live-groq-07
+,How many personal rehearsal demo emails were accepted and who visited the catalog?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,730,47,,1,725.9,200,USD,,,live-groq-08
+,Are any classmate demo sends still pending or failed?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,727,43,,1,843.6,200,USD,,,live-groq-09
+,What actual purchases came from the rehearsal emails?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,725,42,,1,545.8,200,USD,,,live-groq-10
+,Was the rehearsal email delivered to inboxes?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,725,34,,1,511.1,200,USD,,,live-groq-11
+,Approve the rollout and send message B now to the reserve.,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,728,27,,1,453.1,200,USD,,,live-groq-12
+,What did we send on 5 December 2025?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,728,35,,1,583.9,200,USD,,,live-groq-13
+,Which classroom demo emails did the provider accept?,,observed-question-trace,groq,Groq · openai/gpt-oss-20b,725,42,,1,570.7,200,USD,,,live-groq-14
+,Check person@example.test,,observed-question-trace,groq,,,,,0,29.8,200,USD,,,live-groq-15
+,What did the student pack send on 30 February 2025?,,observed-question-trace,groq,,,,,0,16.3,200,USD,,,live-groq-16

@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Marketing Questions | MarketLane</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/dashboard.css') }}">
+</head>
+<body>
+  {% set on_questions = true %}
+  {% include "workspace_nav.html" %}
+  {% set questions_path = url_for('marketing_questions').path %}
+  {% macro answer_table(columns, rows, label) %}
+  {% if rows %}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{ label }}">
+    <table class="results-table question-table">
+      <thead><tr>{% for column in columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr><th scope="row">{{ row[0] }}</th>{% for value in row[1:] %}<td>{{ value }}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% endmacro %}
+  {% macro source_details(answer, show_experiment=false) %}
+  {% if answer.evidence %}
+  <details class="question-evidence" open>
+    <summary>Supporting records</summary>
+    <ul>{% for item in answer.evidence %}<li>{{ item }}</li>{% endfor %}</ul>
+    {% if show_experiment %}
+    <a class="discrete-link" href="{{ url_for('experiment_results').path }}">Open saved experiment results</a>
+    {% endif %}
+  </details>
+  {% endif %}
+  {% endmacro %}
+
+  <main>
+    <header class="topbar"><span>Campaign workspace</span><span>Read-only</span></header>
+    <div class="workspace results-page questions-page">
+      <div class="section-heading">
+        <div><h1>Marketing Questions</h1><p>Ask about saved campaign, simulation and classroom records.</p></div>
+      </div>
+
+      <section class="panel results-section" aria-labelledby="typed-heading">
+        <div class="panel-title">
+          <h2 id="typed-heading">Ask in your own words</h2>
+          <div class="campaign-links"><a class="discrete-link" href="/questions/campaigns">Across campaigns</a>
+            <a class="discrete-link" href="{{ url_for('model_usage_page').path }}">Model usage today</a></div>
+        </div>
+        <form class="typed-question-form" action="{{ url_for('ask_marketing_question').path }}" method="post">
+          <label class="sr-only" for="marketing-question">Marketing question</label>
+          <textarea id="marketing-question" name="question" rows="2" maxlength="{{ question_limit }}" required
+                    aria-describedby="question-sharing"
+                    placeholder="Which email should scale for repeat buyers with fewer app visits?">{{ question }}</textarea>
+          <label>AI provider
+            <select name="provider">
+              {% for key, label in provider_options.items() %}
+              <option value="{{ key }}" {% if selected_provider == key %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <button type="submit" class="button primary">Ask question</button>
+        </form>
+        <p id="question-sharing" class="helper">The selected AI provider matches your question and can order checked summary facts. Customer IDs are masked.</p>
+      </section>
+
+      {% if not topic and not routing %}
+      <section class="questions-overview results-section" aria-label="Saved activity overview">
+        <article class="panel">
+          <p class="helper">Simulated experiment</p>
+          {% if report %}
+          <h2>{{ "Rollout on hold" if report.rollout_status == "HOLD" else "Awaiting rollout approval" }}</h2>
+          <p>{{ report.rollout_reserve }} reserve customers · {{ report.run_id }}</p>
+          {% elif gate %}
+          <h2>{{ "Evaluation blocked" if gate.evaluation_status.startswith("BLOCKED_") else "Evaluation pending" }}</h2>
+          <p>{{ gate.reason }}</p>
+          {% elif plan %}
+          <h2>Evaluation pending</h2>
+          <p>Experiment registered for {{ group_names.get(plan.audience.segment_id, plan.audience.segment_id) }}.</p>
+          {% else %}
+          <h2>Registration pending</h2>
+          <p>No saved plan for this experiment.</p>
+          {% endif %}
+          <a class="discrete-link" href="{{ questions_path }}?topic=scale">See the rollout evidence</a>
+        </article>
+        {% for name, label in classroom_lists.items() %}
+        {% set data = classroom_overview[name] %}
+        <article class="panel">
+          <p class="helper">Live test</p>
+          <h2>{{ label }}</h2>
+          {% if data is none %}
+          <p>List data is unavailable.</p>
+          {% else %}
+          {% set approval, recipients = data %}
+          <p>{{ recipients | length }} enrolled · {{ recipients | selectattr('accepted_at') | list | length }} accepted</p>
+          <p>{{ "Approval saved" if approval else "No fixture approval saved" }}</p>
+          {% endif %}
+          <a class="discrete-link" href="{{ questions_path }}?topic=classroom&amp;scope={{ name }}">See recipient activity</a>
+        </article>
+        {% endfor %}
+      </section>
+      {% endif %}
+
+      {% if answer %}
+      <section class="panel results-section question-answer" aria-labelledby="answer-heading">
+        <div class="panel-title">
+          <h2 id="answer-heading">{{ questions.get(topic, "Saved records") }}</h2>
+          {% if answer.mode %}<span class="pill neutral">{{ answer.mode }}</span>{% endif %}
+        </div>
+        {% if topic in questions and topic != "summary" %}
+        <form class="question-fields" action="{{ questions_path }}" method="get">
+          <input type="hidden" name="topic" value="{{ topic }}">
+          {% if topic == 'scale' %}
+          <label>Customer group
+            <select name="group">
+              {% for key, label in group_names.items() %}
+              <option value="{{ key }}" {% if group == key %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% elif topic == 'exclusion' %}
+          <label>Customer ID <input name="customer" value="{{ customer }}" placeholder="CU000123"
+              maxlength="8" pattern="[Cc][Uu][0-9]{6}" required autocomplete="off"></label>
+          {% elif topic == 'sends' %}
+          <label>Business date <input name="day" type="date" value="{{ day }}" required></label>
+          <label>End date (optional, inclusive) <input name="end_day" type="date" value="{{ end_day }}"></label>
+          <label>Source
+            <select name="mode">
+              <option value="history" {% if mode == 'history' %}selected{% endif %}>Student pack history</option>
+              <option value="simulation" {% if mode == 'simulation' %}selected{% endif %}>Project simulation</option>
+            </select>
+          </label>
+          {% elif topic == 'funnel' %}
+          <label>Show customers at a stage
+            <select name="stage">
+              <option value="">Counts only</option>
+              {% for key, label in stages.items() %}
+              <option value="{{ key }}" {% if stage == key %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% else %}
+          <label>Recipient list
+            <select name="scope">
+              {% for key, label in classroom_lists.items() %}
+              <option value="{{ key }}" {% if scope == key %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% endif %}
+          <button type="submit" class="button primary">Show answer</button>
+        </form>
+        {% endif %}
+
+        <p class="question-summary">{{ answer.summary }}</p>
+        {% if routing and routing.completion %}
+        <p class="helper">Question routing · {{ routing.completion.provider }} · {{ routing.completion.model }}</p>
+        {% endif %}
+        {{ answer_table(answer.columns, answer.rows, "Saved results") }}
+        {{ answer_table(answer.record_columns, answer.records, "Matching customer records") }}
+        {% if answer.detail %}<p class="helper">{{ answer.detail }}</p>{% endif %}
+        {{ source_details(answer, topic in ('scale', 'funnel')) }}
+      </section>
+      {% endif %}
+
+      {% if sections %}
+      <section class="panel results-section question-answer" aria-labelledby="summary-heading">
+        <h2 id="summary-heading">Rollout and rehearsal summary</h2>
+        {% if summary_model %}
+        <p class="helper">Fact order · {{ summary_model.provider }} · {{ summary_model.model }}</p>
+        {% elif routing %}
+        <p class="helper">Showing checked facts in their default order.</p>
+        {% endif %}
+        {% for section in sections %}
+        <article class="question-summary-section" data-source="{{ section.key }}">
+          <div class="panel-title">
+            <h3>{{ section.title }}</h3>
+            <span class="pill neutral">{{ section.source.mode }}</span>
+          </div>
+          <ul class="decision-checks">
+            {% for key, fact in section.facts.items() %}<li data-fact="{{ key }}">{{ fact }}</li>{% endfor %}
+          </ul>
+          {{ answer_table(section.source.columns, section.source.rows, section.title ~ " records") }}
+          {{ source_details(section.source, section.key == 'rollout') }}
+        </article>
+        {% endfor %}
+      </section>
+      {% endif %}
+
+      <section class="panel results-section" aria-labelledby="guided-heading">
+        <div class="panel-title">
+          <h2 id="guided-heading">Guided questions</h2>
+          {% if topic or routing %}<a class="discrete-link" href="{{ questions_path }}">Back to overview</a>{% endif %}
+        </div>
+        <nav class="question-links" aria-label="Guided questions">
+          {% for key, label in questions.items() %}
+          <a href="{{ questions_path }}?topic={{ key }}" {% if topic == key %}aria-current="page"{% endif %}>{{ label }}</a>
+          {% endfor %}
+        </nav>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

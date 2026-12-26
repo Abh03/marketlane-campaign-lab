@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model usage | MarketLane</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/dashboard.css') }}">
+</head>
+<body>
+  {% set on_questions = true %}
+  {% include "workspace_nav.html" %}
+  <main>
+    <header class="topbar"><span>Campaign workspace</span><a class="discrete-link" href="{{ url_for('marketing_questions').path }}">Back to Marketing Questions</a></header>
+    <div class="workspace results-page">
+      <div class="section-heading"><h1>Model usage today</h1></div>
+      <section class="panel results-section" aria-label="Daily model usage">
+        <div class="panel-title"><h2>{{ usage.attempts }} of {{ usage.attempt_limit }} calls reserved</h2><span>{{ usage.day_utc }} UTC</span></div>
+        {% if usage.providers %}
+        <div class="table-wrap">
+          <table class="results-table">
+            <thead><tr><th scope="col">Provider</th><th scope="col">Calls</th><th scope="col">Rate limited</th><th scope="col">Failed or unconfirmed</th><th scope="col">Input tokens</th><th scope="col">Output tokens</th><th scope="col">Known gross estimate (USD)</th></tr></thead>
+            <tbody>
+              {% for row in usage.providers %}
+              <tr><th scope="row">{{ row.provider }}</th><td>{{ row.attempts }}</td><td>{{ row.rate_limited }}</td>
+                <td>{{ row.failed_or_unconfirmed }}</td><td>{{ row.input_tokens_reported if row.input_tokens_reported is not none else "—" }}</td>
+                <td>{{ row.output_tokens_reported if row.output_tokens_reported is not none else "—" }}</td>
+                <td>{{ "%.6f"|format(row.known_gross_estimate_usd) if row.known_gross_estimate_usd is not none else "Unavailable" }}
+                  {% if row.attempts_without_estimate %}<span class="result-secondary">{{ row.attempts_without_estimate }} without estimate</span>{% endif %}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+        <p class="helper">Estimates use reported tokens and configured rates. Actual cash spend requires billing receipts.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

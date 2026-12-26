@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Experiment &amp; Results | MarketLane</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/dashboard.css') }}">
+</head>
+<body>
+  {% set on_experiment = true %}
+  {% include "workspace_nav.html" %}
+  <main>
+    <header class="topbar"><span>Campaign workspace</span>
+      {% if plan and plan.campaign_revision %}<a class="discrete-link" href="/campaigns/{{ plan.campaign_id }}?revision={{ plan.campaign_revision }}">Open campaign revision</a>
+      {% else %}<a class="discrete-link" href="{{ url_for('index').path }}#draft">Back to email draft</a>{% endif %}
+    </header>
+    <div class="workspace results-page">
+      <div class="section-heading">
+        <div><h1>{{ plan.name if plan and plan.name else 'Experiment & Results' }}</h1><p>{{ plan.objective if plan else "Review the registered campaign and its simulation." }}</p></div>
+        {% if plan %}<span class="lab-date">{{ experiment_id }}</span>{% endif %}
+      </div>
+      {% if choices %}<section class="panel results-section" aria-labelledby="saved-tests">
+        <div class="panel-title"><h2 id="saved-tests">Saved experiments</h2></div>
+        <nav class="campaign-links" aria-label="Saved experiments">
+          {% if has_original %}<a class="discrete-link" href="/experiment" {% if experiment_id == original_id %}aria-current="page"{% endif %}>Original repeat-buyer test</a>{% endif %}
+          {% for choice in choices %}<a class="discrete-link" href="/experiment?experiment_id={{ choice.experiment_id }}" {% if choice.experiment_id == experiment_id %}aria-current="page"{% endif %}>{{ choice.plan.name }} · r{{ choice.revision }}</a>{% endfor %}
+        </nav>
+      </section>{% endif %}
+      {% if plan %}
+      <section class="panel results-section" aria-labelledby="split-heading">
+        <div class="panel-title"><h2 id="split-heading">Registered split</h2><span>{{ plan.counts.values() | sum }} customers</span></div>
+        <dl class="split-grid">
+          {% for arm, label in labels.items() %}
+            <div><dt>{{ arm ~ ' · ' if arm in ['A', 'B'] else '' }}{{ label }}</dt><dd>{{ plan.counts[arm] }}</dd></div>
+          {% endfor %}
+        </dl>
+        <p class="helper">Purchases recorded from {{ milestones.eligible_as_of }} to {{ milestones.purchase_window_end_exclusive }}. Refunds counted up to {{ milestones.refund_maturity_end_exclusive }}. All times in {{ plan.lab_timezone }}.</p>
+        {% if plan.analysis.sample_size %}
+        {% set size = plan.analysis.sample_size %}
+        <p class="helper">{{ group_names[plan.audience.segment_id] }} · {{ plan.excluded_count }} excluded before assignment. Plan assumes {{ '%g' | format(plan.analysis.planned_control_rate * 100) }}% retained buyers without email and tests for a {{ '%g' | format(plan.analysis.minimum_lift_percentage_points) }}-point improvement.</p>
+        <p class="helper">{{ plan.counts.A }} per test group. About {{ size.recommended_per_arm }} per group would give an 80% chance of detecting that improvement in one comparison under these assumptions.</p>
+        {% if plan.counts.A < size.recommended_per_arm %}<p class="rollout-summary">This test has fewer customers than the planning target. An inconclusive result is possible even if the assumed improvement exists.</p>{% endif %}
+        {% if can_simulate and not report %}
+          <form class="experiment-run" method="post" action="/campaigns/experiments/{{ experiment_id }}/simulate"><button class="button primary" type="submit">Run saved simulation</button></form>
+        {% endif %}
+        {% endif %}
+      </section>
+      {% if plan.simulation_policy and plan.simulation_policy.historical_calibration %}
+      {% set policy = plan.simulation_policy %}
+      {% set calibration = policy.historical_calibration %}
+      <section class="panel results-section" aria-labelledby="historical-rates">
+        <h2 id="historical-rates">Simulator starting rates</h2>
+        <p class="helper">Source {{ calibration.source }} · {{ calibration.campaigns }} historical synthetic email campaigns · Before {{ calibration.cutoff_exclusive }} {{ plan.lab_timezone }}</p>
+        <div class="table-wrap"><table class="results-table">
+          <thead><tr><th scope="col">Historical measure</th><th scope="col">Count</th><th scope="col">Reference rate</th></tr></thead>
+          <tbody>{% for key, label in rate_labels.items() %}{% set row = calibration.rates[key] %}
+            <tr><th scope="row">{{ label }}</th><td>{{ row.numerator }} / {{ row.denominator }}</td><td>{{ '%.2f' | format(row.rate * 100) }}%</td></tr>
+          {% endfor %}</tbody>
+        </table></div>
+        <p class="helper">The model assumes a base {{ '%g' | format(policy.email.incremental_purchase * 100) }}% extra purchase chance after email delivery, before customer and message adjustments. Organic purchases and refund timing follow the simulator's assumptions.</p>
+      </section>
+      {% endif %}
+      {% else %}
+      <section class="panel results-section"><p>No experiment has been registered yet.</p></section>
+      {% endif %}
+
+      {% if report %}
+      {% set rules = report.registered_rules %}
+      <section class="panel results-section" aria-labelledby="comparison-heading">
+        <div class="panel-title"><h2 id="comparison-heading">Simulated outcomes</h2><span>{{ report.run_id }}</span></div>
+        <div class="table-wrap">
+          <table class="results-table" aria-label="Retained purchases, margin and opt-outs by arm">
+            <thead><tr><th scope="col">Group</th><th scope="col">Retained buyers</th><th scope="col">Lift vs. control</th><th scope="col">Margin per assigned customer</th><th scope="col">Opt-outs</th></tr></thead>
+            <tbody>
+              {% for arm in ['A', 'B', 'CONTROL'] %}
+              {% set metrics = report.arm_metrics[arm] %}
+              {% set result = report.comparisons_vs_control.get(arm) %}
+              <tr>
+                <th scope="row">{{ arm ~ ' · ' if arm in ['A', 'B'] else '' }}{{ labels[arm] }}</th>
+                <td>{{ metrics.retained_buyers }} / {{ metrics.assigned }} <span class="result-secondary">{{ "%.1f"|format(metrics.retained_rate * 100) }}%</span></td>
+                <td>
+                  {% if result %}
+                  {{ "%+.1f pp"|format(result.retained_lift_percentage_points) }}
+                  {% set interval = result.get('newcombe_interval_percentage_points') %}
+                  {% set confidence = result.get('confidence_level') %}
+                  {% if interval %}
+                  <span class="result-secondary">{% if confidence is not none %}{{ "%g"|format(confidence * 100) }}% interval{% else %}Confidence interval{% endif %}<br>
+                    {{ "%+.2f"|format(interval[0]) }} to {{ "%+.2f pp"|format(interval[1]) }}</span>
+                  {% else %}
+                  <span class="result-secondary">Interval unavailable</span>
+                  {% endif %}
+                  {% else %}Baseline{% endif %}
+                </td>
+                <td>₹{{ "%.2f"|format(metrics.contribution_per_assigned_inr) }}</td>
+                <td>{{ metrics.opt_out_customers }} <span class="result-secondary">{{ "%.1f"|format(metrics.opt_out_rate * 100) }}%</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="helper">Retained buyers kept at least one purchase after refunds at the cutoff. Rates include everyone assigned. Margin is after refunds and costs.</p>
+        <p class="helper">The confidence interval shows the uncertainty in the lift estimate, in percentage points (pp).</p>
+        <p><a class="discrete-link" href="/questions/campaigns?campaign={{ experiment_id }}">Ask about this experiment</a></p>
+      </section>
+
+      <section class="panel results-section rollout-panel" aria-labelledby="rollout-heading">
+        {% if rollout %}
+        <h2 id="rollout-heading">Simulated rollout approved</h2>
+        <p class="rollout-summary">Variant {{ rollout.approval.variant }} was approved for the reserve in run {{ rollout.approval.run_id }}. Approved budget {{ "%.2f"|format(rollout.approval.budget_paise / 100) }} INR.</p>
+        {% set states = {"QUEUED": "Queued", "RESERVED": "Reserved", "SIMULATED": "Simulated attempts", "BLOCKED": "Blocked"} %}
+        <div class="table-wrap">
+          <table class="results-table" aria-label="Simulated rollout status">
+            <thead><tr><th scope="col">Status</th><th scope="col">Customers</th><th scope="col">Committed INR</th></tr></thead>
+            <tbody>
+              {% for job in rollout.jobs %}
+              <tr><th scope="row">{{ states[job.state] }}{% if job.reason %} · {{ job.reason | replace('_', ' ') | capitalize }}{% endif %}</th>
+                <td>{{ job.customers }}</td><td>{{ "%.2f"|format(job.budget_committed_paise / 100) }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% elif report.rollout_status == "HOLD" %}
+        <h2 id="rollout-heading">Rollout on hold</h2>
+        <p class="rollout-summary">Neither email cleared every registered check. The {{ report.rollout_reserve }} reserve customers remain untouched.</p>
+        <p class="helper">Next step: use the checks below to improve the draft or plan a new test.</p>
+        {% else %}
+        <h2 id="rollout-heading">Rollout pending approval</h2>
+        <p class="rollout-summary">{{ report.qualifying_variants | join(' and ') }} cleared the checks. An approver can review the simulated rollout for {{ report.rollout_reserve }} reserve customers.</p>
+        {% endif %}
+        {% if rollout_workspace %}<p><a class="discrete-link" href="/campaigns/rollout/{{ experiment_id }}">Open simulated rollout workspace</a></p>{% endif %}
+        <div class="variant-grid">
+          {% for arm, result in report.comparisons_vs_control.items() | sort %}
+          <div class="decision-card">
+            <h3>{{ arm }} · {{ labels[arm] }}</h3>
+            <ul class="decision-checks">
+              <li><strong>{{ "Pass" if result.checks.minimum_lift else "Missed" }}</strong> · Lift of {{ "%+.1f"|format(result.retained_lift_percentage_points) }} points against a {{ rules.analysis.minimum_lift_percentage_points }}-point minimum</li>
+              <li><strong>{{ "Pass" if result.checks.statistical_evidence else "Missed" }}</strong> · Fisher p-value {{ "%.4f"|format(result.p_value) }} against the {{ rules.analysis.alpha_per_comparison }} cutoff</li>
+              <li><strong>{{ "Pass" if result.checks.contribution else "Missed" }}</strong> · Margin difference of {{ "%+.2f"|format(result.contribution_difference_per_assigned_inr) }} INR per customer</li>
+              <li><strong>{{ "Pass" if result.checks.opt_outs else "Missed" }}</strong> · {{ "%.1f"|format(report.arm_metrics[arm].opt_out_rate * 100) }}% opt-outs against a {{ "%g"|format(rules.guardrails.maximum_opt_out_share_of_assigned_treatment * 100) }}% cap</li>
+            </ul>
+          </div>
+          {% endfor %}
+        </div>
+      </section>
+      {% elif gate %}
+      <section class="panel results-section" aria-labelledby="evaluation-status">
+        <div class="panel-title">
+          <h2 id="evaluation-status">{{ "Evaluation blocked" if gate.evaluation_status.startswith("BLOCKED_") else "Results pending" }}</h2>
+          <span>{{ gate.run_id }}</span>
+        </div>
+        <p class="rollout-summary">{{ gate.reason }}</p>
+        {% if gate.evaluation_status == "PENDING_MATURITY" %}
+        <p class="helper">The registered refund window ends {{ milestones.refund_maturity_end_exclusive }} {{ plan.lab_timezone }}.
+          Saved outcome coverage ends at {{ gate.outcomes_through_exclusive or "an unverified time" }} (exclusive).</p>
+        {% elif gate.evaluation_status == "BLOCKED_ALLOCATION" %}
+        <p class="helper">{{ gate.allocation_source | capitalize }} · {{ gate.missing_customers }} missing customers,
+          {{ gate.unexpected_rows }} unexpected rows and {{ gate.changed_arms }} changed arms.</p>
+        <div class="table-wrap">
+          <table class="results-table" aria-label="Planned and observed allocation">
+            <thead><tr><th scope="col">Group</th><th scope="col">Planned</th><th scope="col">Observed</th></tr></thead>
+            <tbody>
+              {% for arm, count in gate.observed_counts.items() %}
+              <tr><th scope="row">{{ labels.get(arm, arm) }}</th><td>{{ gate.expected_counts.get(arm, 0) }}</td><td>{{ count }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </section>
+      {% elif plan %}
+      <section class="panel results-section"><h2>Results pending</h2><p>The experiment is registered. Its simulation evaluation has yet to be saved.</p></section>
+      {% endif %}
+    </div>
+  </main>
+</body>
+</html>

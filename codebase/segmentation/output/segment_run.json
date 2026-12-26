@@ -1,0 +1,44 @@
+{
+  "run_id": "seg-a1da19949c073477",
+  "method_version": "marketlane-segmentation-v1",
+  "input_sha256": "9bed67f9b36520f84c2ee07f3b53a34f35b19773f136b07050631a233a10f0c0",
+  "features": [
+    "days_since_last_delivered_order",
+    "delivered_orders",
+    "sessions_90d"
+  ],
+  "transform": "log1p followed by standardization",
+  "algorithm": "KMeans",
+  "seed": 73,
+  "starts": 10,
+  "scikit_learn_version": "1.7.0",
+  "numpy_version": "2.2.6",
+  "scaler_means": [
+    3.7856214772245536,
+    2.1204282305263162,
+    1.5870843871275053
+  ],
+  "scaler_scales": [
+    1.000412567710772,
+    0.6079835344035892,
+    0.5697527946281228
+  ],
+  "centers": {
+    "group_1": [
+      -0.5918906399761201,
+      0.6069829134285438,
+      0.559938466304634
+    ],
+    "group_2": [
+      0.11788238620487393,
+      0.09742537189663819,
+      -1.2515385087183772
+    ],
+    "group_3": [
+      0.7579532446782206,
+      -0.9437715150382419,
+      0.15237256217567238
+    ]
+  },
+  "missing_recency_segment": "no_known_delivered_order"
+}

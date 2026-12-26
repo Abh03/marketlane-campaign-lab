@@ -1,0 +1,5 @@
+*.db binary
+*.docx binary
+*.pdf binary
+*.csv -text
+codebase/segmentation/output/segment_run.json -text

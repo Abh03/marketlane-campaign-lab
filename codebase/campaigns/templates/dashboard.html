@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MarketLane Campaign Studio</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/dashboard.css') }}">
+  <script src="{{ url_for('static', path='/dashboard.js') }}" defer></script>
+</head>
+<body data-campaign-group="{{ campaign_group }}">
+  {% include "workspace_nav.html" %}
+  <main id="top">
+    <header class="topbar"><span>Campaign workspace</span><a class="discrete-link" href="#draft">Open email draft <span aria-hidden="true">↗</span></a></header>
+    <div class="workspace">
+      <section id="audience" aria-labelledby="audience-heading">
+        <div class="section-heading">
+          <div><h1 id="audience-heading">Choose an audience</h1><p>See which customers pass the email screen and why others are excluded.</p></div>
+          <span class="lab-date">Lab snapshot · 5 Jan 2026</span>
+        </div>
+        <div class="group-grid" aria-label="Customer groups">
+          {% for group in groups.values() %}
+          <button type="button" class="group-card" data-group="{{ group.id }}"
+                  aria-pressed="{{ 'true' if group.id == campaign_group else 'false' }}">
+            <span class="group-name">{{ group.name }}</span>
+            <span class="group-count">{{ "{:,}".format(group.eligible) }} <span>pass email screen</span></span>
+            <span class="group-size">of {{ "{:,}".format(group.total) }} customers</span>
+          </button>
+          {% endfor %}
+        </div>
+
+        <div class="audience-layout">
+          <section class="panel overview" aria-labelledby="group-heading">
+            <h2 id="group-heading">Email eligibility</h2>
+            <p class="group-caption" id="active-group"></p>
+            <div class="eligibility-summary">
+              <div><strong id="eligible-total">…</strong> <span>Eligible</span></div>
+              <div><strong id="excluded-total">…</strong> <span>Excluded</span></div>
+            </div>
+            <div class="reach-bar" aria-hidden="true"><span id="reach-fill"></span></div>
+            <p id="group-profile" class="helper"></p>
+            <h3>Reasons for exclusion</h3>
+            <ul class="reasons" id="reason-counts"></ul>
+            <p class="helper">One customer can have more than one reason.</p>
+          </section>
+          <section class="panel customers" aria-labelledby="customers-heading">
+            <div class="panel-title"><h2 id="customers-heading">Customers</h2><span id="customer-matches"></span></div>
+            <div class="table-filters">
+              <label class="sr-only" for="customer-search">Search customer ID</label>
+              <input type="search" id="customer-search" placeholder="Search customer ID" maxlength="30">
+              <label class="sr-only" for="customer-filter">Email eligibility</label>
+              <select id="customer-filter"><option value="all">All customers</option><option value="eligible">Eligible</option><option value="excluded">Excluded</option></select>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th scope="col">Customer ID</th><th scope="col">Email status</th><th scope="col">Why</th></tr></thead>
+                <tbody id="customer-rows"></tbody>
+              </table>
+            </div>
+            <div class="pagination">
+              <span id="page-label"></span>
+              <button type="button" class="button quiet" id="previous-page" aria-label="Previous customers page">Previous</button>
+              <button type="button" class="button quiet" id="next-page" aria-label="Next customers page">Next</button>
+            </div>
+            <p id="audience-error" class="error" role="alert" hidden></p>
+          </section>
+        </div>
+      </section>
+
+      <section id="draft" class="draft-section" aria-labelledby="draft-heading">
+        <div class="section-heading">
+          <div><p class="section-label">Email campaign</p><h2 id="draft-heading">Draft A and B</h2><p>Encourage repeat purchases among buyers with fewer app visits.</p></div>
+          <span class="pill neutral" id="draft-status">Draft</span>
+        </div>
+        <div class="panel draft-panel" id="legacy-draft" data-can-edit="{{ 'yes' if can_edit_draft else 'no' }}">
+          <div class="draft-toolbar">
+            <div><strong>{{ groups[campaign_group].name }}</strong><p>{{ "{:,}".format(groups[campaign_group].eligible) }} email candidates · No offer</p></div>
+            <button id="generate" class="button primary" type="button" {% if not can_edit_draft %}hidden{% endif %}>Generate A and B</button>
+          </div>
+          <div id="draft-editors" class="variant-grid">
+            <div class="variant variant-a">
+              <h3><span class="variant-letter">A</span> Replenishment</h3>
+              <label for="A-subject">Subject</label><input id="A-subject" maxlength="52">
+              <label for="A-body">Body</label><textarea id="A-body" maxlength="150" rows="4"></textarea>
+            </div>
+            <div class="variant variant-b">
+              <h3><span class="variant-letter">B</span> Discovery</h3>
+              <label for="B-subject">Subject</label><input id="B-subject" maxlength="52">
+              <label for="B-body">Body</label><textarea id="B-body" maxlength="150" rows="4"></textarea>
+            </div>
+          </div>
+          <div class="draft-actions">
+            <p id="draft-feedback" role="status" aria-live="polite">Loading the draft…</p>
+            <a id="export" class="discrete-link" href="{{ url_for('export') }}" hidden>Download saved draft</a>
+            {% if not can_edit_draft %}<a class="discrete-link" href="/staff/sign-in">Staff sign-in for editing</a>{% endif %}
+            <button type="button" id="refresh-preview" class="button quiet" {% if not can_edit_draft %}hidden{% endif %}>Refresh preview</button>
+            <button type="button" id="save" class="button primary" {% if not can_edit_draft %}hidden{% endif %}>Save draft</button>
+          </div>
+        </div>
+
+        <div class="panel preview-panel">
+          <div class="preview-toolbar">
+            <div><h3>Personalized preview</h3><p class="helper" id="preview-reason"></p></div>
+            <label class="sr-only" for="preview-customer">Preview customer</label>
+            <select id="preview-customer"></select>
+          </div>
+          <div class="variant-grid rendered">
+            <div class="email-preview"><span class="variant-letter">A</span><h4 id="rendered-A-subject"></h4><p id="rendered-A-body"></p></div>
+            <div class="email-preview"><span class="variant-letter">B</span><h4 id="rendered-B-subject"></h4><p id="rendered-B-body"></p></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

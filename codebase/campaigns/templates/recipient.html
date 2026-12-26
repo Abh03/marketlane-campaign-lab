@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MarketLane classroom demo</title>
+  <style>
+    body { margin:0; padding:36px 16px; color:#172722; background:#f4f5ef; font:16px/1.55 system-ui,sans-serif }
+    main { max-width:660px; margin:auto; border:1px solid #dce2d8; border-radius:14px; padding:clamp(20px,5vw,38px); background:#fffefa }
+    h1 { margin:.3em 0 .4em; font:500 clamp(32px,6vw,48px)/1.12 Georgia,serif }
+    small { color:#23664e; font-weight:700 }
+    button { background:#23664e; color:white; border:0; border-radius:7px; padding:12px 18px; font:inherit; cursor:pointer }
+    ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; padding:0; list-style:none }
+    li { background:#e0eee4; border-radius:8px; padding:14px }
+    p { max-width:55ch }
+  </style>
+</head>
+<body>
+<main>
+  <small>MarketLane classroom demo</small>
+  {% if not available %}
+    <h1>Link unavailable</h1>
+    <p>This link has expired or already been used. Contact the demo organizer for help.</p>
+  {% elif action == "opt-in" %}
+    {% if done %}
+      <h1>You're opted in</h1><p>Your inbox is verified. You may receive one classroom demo email.</p>
+    {% else %}
+      <h1>Join the classroom test</h1><p>Confirm to verify this inbox and agree to receive one IIT Madras capstone demo email. You can opt out at any time.</p>
+      <form method="post"><button>Confirm opt-in</button></form>
+    {% endif %}
+  {% elif action == "unsubscribe" %}
+    {% if done %}
+      <h1>You're unsubscribed</h1><p>This inbox is opted out of this classroom test.</p>
+    {% else %}
+      <h1>Unsubscribe from the classroom test</h1><p>Opt out to block further demo emails to this inbox.</p>
+      <form method="post"><button>Unsubscribe</button></form>
+    {% endif %}
+  {% else %}
+    <h1>Explore the demo catalog</h1>
+    <p>Browse sample categories from our fictional store. These items are for the classroom demonstration.</p>
+    <ul><li><strong>Home Essentials</strong><br>Everyday storage and cleaning ideas</li>
+        <li><strong>Kitchen</strong><br>Meal prep and cookware ideas</li>
+        <li><strong>Fitness &amp; Wellness</strong><br>Ideas for your daily routine</li></ul>
+    <script>
+      function recordVisit() {
+        if (document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", recordVisit);
+        fetch(location.pathname, {method:"POST", headers:{"X-MarketLane-Visit":"1"}, keepalive:true})
+          .catch(() => {});
+      }
+      document.addEventListener("visibilitychange", recordVisit);
+      recordVisit();
+    </script>
+  {% endif %}
+</main>
+</body>
+</html>

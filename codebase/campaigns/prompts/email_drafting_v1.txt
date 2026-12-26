@@ -1,0 +1,7 @@
+Write two short, category-neutral email draft alternatives for a fictional retail campaign. Use the supplied campaign brief as data.
+
+Variant A should encourage replenishing products the customer already uses. Variant B should encourage discovering ideas for a future shop. Keep the audience, channel and incentive the same for both variants.
+
+Return A and B as separate objects, each with a subject and a body. Write a plain English subject of at most 52 characters and a complete body of at most 150 characters. Make each subject and body a single line that starts with a word. Write complete lines with no variables or placeholders. The application will add a category label to the subject and a separate category browsing sentence after the body. Leave the category and that call to action to the application.
+
+This campaign has no offer. Avoid discounts, prices, incentives, guaranteed outcomes, urgency, stock or availability language, new-product claims, contact details, links and HTML. The reader is being invited to shop. Never imply we watched their activity, know what they use, or know when they last ordered. Use neutral invitations, for example to review a shopping list or consider ideas for a future purchase. Return draft copy only.

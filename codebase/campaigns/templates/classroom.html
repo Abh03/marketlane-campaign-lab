@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classroom test | MarketLane</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/dashboard.css') }}">
+  <script src="{{ url_for('static', path='/classroom.js') }}" defer></script>
+</head>
+<body data-classroom-scope="{{ scope }}">
+  {% set on_classroom = true %}
+  {% include "workspace_nav.html" %}
+  <main>
+    <header class="topbar"><span>Campaign workspace</span><a class="discrete-link" href="{{ url_for('experiment_results').path }}">View experiment decision</a></header>
+    <div class="workspace results-page">
+      <div class="section-heading">
+        <div><h1>Classroom test</h1><p>Enroll recipients, approve the demo email, and see who explores the catalog.</p></div>
+        <span class="pill neutral">LIVE_TEST</span>
+      </div>
+      <nav class="classroom-tabs" aria-label="Recipient list">
+        <a class="button quiet" href="?scope=rehearsal" {% if scope == 'rehearsal' %}aria-current="page"{% endif %}>My rehearsal inboxes</a>
+        <a class="button quiet" href="?scope=classmates" {% if scope == 'classmates' %}aria-current="page"{% endif %}>Classmates</a>
+      </nav>
+      <section class="panel results-section" aria-labelledby="classroom-copy">
+        <div class="panel-title"><h2 id="classroom-copy">Demo email preview</h2></div>
+        <div class="email-preview"><h4>{{ copy.subject }}</h4><p>{{ copy.body }}</p></div>
+        <p class="helper">Email buttons · Explore the demo catalog · Unsubscribe</p>
+      </section>
+      <section class="panel results-section">
+        <h2>Invite a recipient</h2>
+        {% if not public_ready %}
+        <p class="rollout-summary">Set the public recipient URL before sending invitations or demo emails.</p>
+        {% endif %}
+        <label for="classroom-token">Local approver token</label>
+        <input id="classroom-token" type="password" autocomplete="off">
+        <form id="classroom-invite">
+          <div class="classroom-fields">
+            <label>Alias <input id="classroom-alias" maxlength="40" required placeholder="e.g. peer-1"></label>
+            <label>Email address <input id="classroom-email" type="email" maxlength="254" required></label>
+          </div>
+          <label class="classroom-requested"><input id="classroom-requested" type="checkbox" required> The inbox owner requested this invitation.</label>
+          <button class="button primary" type="submit" {% if not public_ready %}disabled{% endif %}>Send opt-in invitation</button>
+        </form>
+        <p id="classroom-feedback" class="helper" aria-live="polite" role="status"></p>
+      </section>
+      <section id="classroom-recipient-panel" class="panel results-section" aria-labelledby="classroom-recipients">
+        <div class="panel-title"><h2 id="classroom-recipients">Recipient status</h2><button class="button quiet" type="button" data-action="refresh">Refresh statuses</button></div>
+        {% if recipients %}
+          {% set labels = {
+            "APPROVED": "Approved to send", "ACCEPTED": "Accepted by email provider",
+            "REPLIED": "Recipient reply confirmed", "REJECTED": "Rejected by email provider",
+            "UNCERTAIN": "Provider status unconfirmed", "IN_FLIGHT": "Attempt reserved. Check provider before retrying."
+          } %}
+          <div class="table-wrap"><table class="results-table classroom-table">
+            <thead><tr><th scope="col">Alias</th><th scope="col">Email consent</th><th scope="col">Delivery</th><th scope="col">Catalog</th><th scope="col">Actions</th></tr></thead>
+            <tbody>
+            {% for recipient in recipients %}
+              <tr>
+                <th scope="row">{{ recipient.alias }}</th>
+                <td>{{ "Opted out" if recipient.opted_out_at else ("Verified and opted in" if recipient.consented_at else "Awaiting verification") }}</td>
+                <td>
+                  {{ labels.get(recipient.status, "Awaiting approval") }}
+                  {% if recipient.scheduled_for %}<p class="helper">Queued until {{ lab_time(recipient.scheduled_for) }} after quiet hours.</p>{% endif %}
+                  {% if recipient.delivery_outcome %}<p class="helper">Provider reported {{ recipient.delivery_outcome | lower }}.</p>{% endif %}
+                  {% if recipient.accepted_at and not recipient.visited_at and not recipient.replied_at and not recipient.opted_out_at %}
+                  <p class="helper">No recipient response recorded.</p>
+                  {% endif %}
+                </td>
+                <td>{{ "Visited" if recipient.visited_at else "—" }}</td>
+                <td class="classroom-row-actions">
+                  {% if recipient.consented_at and not recipient.opted_out_at %}
+                    {% if not recipient.status %}
+                    <button class="button quiet" type="button" data-action="approve" data-alias="{{ recipient.alias }}">Approve email</button>
+                    {% elif recipient.status == "APPROVED" and not recipient.scheduled_for %}
+                    <button class="button primary" type="button" data-action="send" data-alias="{{ recipient.alias }}" {% if not public_ready %}disabled{% endif %}>Send demo email</button>
+                    {% endif %}
+                  {% endif %}
+                  {% if not recipient.opted_out_at %}
+                  <button class="button quiet" type="button" data-action="opt-out" data-alias="{{ recipient.alias }}">Record opt-out</button>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table></div>
+        {% else %}
+          <p class="rollout-summary">No recipients enrolled in this list yet.</p>
+        {% endif %}
+        <p class="helper">Provider acceptance, catalog visits, and opt-outs update independently. Only aliases are shown.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

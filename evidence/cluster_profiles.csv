@@ -1,0 +1,5 @@
+﻿description,segment_id,customers,median_days_since_last_delivered_order,median_delivered_orders,median_sessions_90d,run_id
+Recent repeat buyers,group_1,2265,24.43,11.0,6.0,seg-a1da19949c073477
+Repeat buyers with fewer app visits,group_2,1207,52.52,8.0,2.0,seg-a1da19949c073477
+Less recent buyers who still browse,group_3,1589,93.49,4.0,4.0,seg-a1da19949c073477
+No known delivered order,no_known_delivered_order,139,,0,3.0,seg-a1da19949c073477

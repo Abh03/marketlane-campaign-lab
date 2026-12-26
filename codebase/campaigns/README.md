@@ -1,0 +1,41 @@
+# Start a clean synthetic MarketLane workspace
+
+Use Python 3.11, a running local PostgreSQL server and the official student-pack database at `market-lane-campaign/MarketLane_Campaign_Student_Pack/data/marketlane_campaigns.db`. The app reads that database for historical data. PostgreSQL stores the work done in the dashboard.
+
+## Setup
+
+Create an empty PostgreSQL database called `marketlane_clean`, with a database user that owns it. The example below assumes a local PostgreSQL server on port 5432. Replace the connection placeholders with the new database's details. URL-encode the password portion if it contains special characters. See [.env.example](.env.example) for the available settings.
+
+Run these PowerShell commands from the project root.
+
+```powershell
+python -m venv codebase/campaigns/runtime/clean-venv
+$marketLanePython = 'codebase/campaigns/runtime/clean-venv/Scripts/python.exe'
+& $marketLanePython -m pip install -r codebase/campaigns/requirements-dashboard.txt
+$env:MARKETLANE_DATABASE_URL = 'postgresql://DB_USER:URL_ENCODED_PASSWORD@127.0.0.1:5432/marketlane_clean'
+$env:MARKETLANE_SEGMENT_OUTPUT_DIR = 'codebase/campaigns/runtime/clean-groups'
+& $marketLanePython -B -X utf8 codebase/campaigns/staff.py clean-analyst ANALYST
+& $marketLanePython -B -X utf8 codebase/campaigns/staff.py clean-manager MANAGER
+& $marketLanePython -B -X utf8 codebase/campaigns/staff.py clean-approver APPROVER
+& $marketLanePython -B -X utf8 codebase/campaigns/staff.py clean-viewer VIEWER
+& $marketLanePython -B -X utf8 codebase/campaigns/dashboard.py --synthetic --port 8771
+```
+
+The staff commands prompt for passwords. Choose a separate group output directory that does not exist yet for the first run. On startup, the app reads the raw student pack, writes one profile per customer and fits K-means to purchase recency, delivered orders and recent app visits. Customers without a known delivered order are kept in a separate group. The source database is opened read-only. Synthetic mode disables classroom writes and skips imports of saved drafts.
+
+## Use the dashboard
+
+Open [Campaigns](http://127.0.0.1:8771/campaigns). The campaign list and detail page show the current stage and who can act next.
+
+1. Sign in as the analyst, select a customer group and click **Fill starter emails**. **Draft with AI** can use the configured model to suggest copy. If it is unavailable, the app fills the starter emails. Review the copy, make any changes and save. The app checks the audience and catalog terms.
+2. Sign in as the manager to request approval. Sign in as the approver to approve or return that revision. The manager can then schedule and register the test. The app suggests a split and planning inputs. Registration freezes the plan and assigns customers to A, B, a no-email control and a reserve.
+3. An analyst or manager clicks **Run saved simulation**. The simulator generates repeatable outcomes and evaluates the saved run at refund maturity. Check the decision and the records behind it.
+4. If an email qualifies, an approver can approve the simulated rollout for reserve customers. A manager can click **Process entire simulated queue**. The queue rechecks eligibility and budgets, saves each result and resumes safely after an interruption. If neither email qualifies, the dashboard shows the reason and keeps the reserve on hold.
+
+## Repeat the clean-start check
+
+With the development PostgreSQL server running, open a separate shell in the project root. Use the normal local project connection, which has the two saved experiments, as the reference connection. Its account needs permission to create and drop a database. The verifier creates its own disposable database and group output, starts the dashboard twice, and checks the reference holds and classroom records before and after. It tests simulated rollout using the new campaign if it qualifies, or a clearly labelled rollout example if it stays on hold. Use `--live-ai` to additionally test the configured model.
+
+```powershell
+& 'codebase/campaigns/runtime/clean-venv/Scripts/python.exe' -B -X utf8 codebase/campaigns/verify_clean_start.py
+```
