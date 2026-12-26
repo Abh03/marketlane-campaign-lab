@@ -8,10 +8,11 @@ Editable IIT Madras Agentic AI capstone draft, ready for peer review. Team name,
 | [Product specification](product.md) | Users, workflow, limits and acceptance checks |
 | [Architecture](architecture.md) | Data, runtime, guardrails and deployment boundaries |
 | [Run locally](codebase/README.md) | Dependencies, startup, test accounts and configuration |
+| [Dashboard walkthrough and test guide](evidence/dashboard_walkthrough.md) | Step-by-step practice for every role, with expected results for all 24 official scenarios |
 | [Evidence index](evidence/README.md) | Recorded results, traces, cost work and live integration evidence |
 | [Pending before submission](PENDING.md) | Items to close before submitting the final ZIP |
 | [Improvement checklist](IMPROVEMENTS.md) | Completed work and ranked follow-ups |
 
 This repository is the peer-review draft. The official hand-in is a separate ZIP after review. The student pack excerpts and SQLite snapshot retain their original provenance.
 
-For peer review, try the clean setup and trace one hold decision from the results screen to its stored evidence. The [pending list](PENDING.md) identifies the items still open for the final hand-in.
+For peer review, use the [walkthrough](evidence/dashboard_walkthrough.md) to try a practice campaign and trace a saved hold decision to its evidence. The [pending list](PENDING.md) identifies the items still open for the final hand-in.
