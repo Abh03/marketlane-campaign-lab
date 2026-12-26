@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import secrets
 import sqlite3
 from collections import Counter, defaultdict
@@ -14,8 +15,9 @@ from urllib.parse import parse_qs
 
 import psycopg
 import uvicorn
+from psycopg.conninfo import conninfo_to_dict
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -183,7 +185,8 @@ async def read_payload(request: Request):
 
 
 def create_app(url=None, legacy=LEGACY_DB, provider: AIProvider | None = None, *,
-               classroom_scopes=None, classroom_mailer=None, meter_models=True, synthetic_only=False):
+               classroom_scopes=None, classroom_mailer=None, meter_models=True, synthetic_only=False,
+               practice_host=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.database_url = url or database_url()
@@ -203,7 +206,17 @@ def create_app(url=None, legacy=LEGACY_DB, provider: AIProvider | None = None, *
         yield
 
     app = FastAPI(title="MarketLane Campaign Studio", lifespan=lifespan)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    allowed_hosts = ["127.0.0.1", "localhost"]
+    if practice_host:
+        allowed_hosts.append(practice_host)
+
+        @app.middleware("http")
+        async def practice_https(request, call_next):
+            if request.url.hostname == practice_host and request.url.scheme != "https":
+                return RedirectResponse(str(request.url.replace(scheme="https")))
+            return await call_next(request)
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
     app.mount("/static", StaticFiles(directory=CAMPAIGNS / "static"), name="static")
     templates = Jinja2Templates(directory=str(CAMPAIGNS / "templates"))
     base = json.loads(DRAFT.read_text(encoding="utf-8"))
@@ -576,10 +589,24 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--legacy-store", type=Path, default=LEGACY_DB)
     parser.add_argument("--synthetic", action="store_true", help="Skip legacy imports and disable all classroom writes.")
+    parser.add_argument("--practice-host", help="Exact trycloudflare.com hostname for a separate synthetic practice database.")
     args = parser.parse_args()
     if args.synthetic and not os.getenv("MARKETLANE_DATABASE_URL", "").strip():
         parser.error("Set MARKETLANE_DATABASE_URL to the database for this synthetic workspace.")
-    uvicorn.run(create_app(legacy=args.legacy_store, synthetic_only=args.synthetic), host="127.0.0.1", port=args.port)
+    proxy = {}
+    if args.practice_host:
+        if not args.synthetic or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.trycloudflare\.com",
+                                                  args.practice_host):
+            parser.error("Use --synthetic and the exact hostname assigned by the Quick Tunnel.")
+        fields = conninfo_to_dict(database_url())
+        if (fields.get("host") not in {"127.0.0.1", "localhost", "::1"} or fields.get("hostaddr")
+                or fields.get("service") or os.getenv("MARKETLANE_SYNTHETIC_SCHEMA")
+                or not re.fullmatch(r"ml_peer_practice_[a-z0-9_]{1,40}", fields.get("dbname", ""))):
+            parser.error("Use a dedicated local ml_peer_practice_ database for the public practice dashboard.")
+        os.environ["MARKETLANE_MODEL_DAILY_CALL_LIMIT"] = "0"
+        proxy = {"proxy_headers": True, "forwarded_allow_ips": "127.0.0.1"}
+    uvicorn.run(create_app(legacy=args.legacy_store, synthetic_only=args.synthetic, practice_host=args.practice_host),
+                host="127.0.0.1", port=args.port, **proxy)
 
 
 if __name__ == "__main__":

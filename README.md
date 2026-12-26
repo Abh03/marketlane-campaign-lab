@@ -4,6 +4,7 @@ Editable IIT Madras Agentic AI capstone draft, ready for peer review. Team name,
 
 | Open | Contents |
 | --- | --- |
+| [Live practice dashboard](https://menus-fog-victor-districts.trycloudflare.com) | Open in your browser to explore the synthetic examples or sign in with a practice account |
 | [Approach and results](approach_and_results.docx) | Editable report with its [Markdown source](approach_and_results.md) and [draft PDF preview](approach_and_results.preview.pdf). |
 | [Product specification](product.md) | Users, workflow, limits and acceptance checks |
 | [Architecture](architecture.md) | Data, runtime, guardrails and deployment boundaries |
@@ -14,5 +15,7 @@ Editable IIT Madras Agentic AI capstone draft, ready for peer review. Team name,
 | [Improvement checklist](IMPROVEMENTS.md) | Completed work and ranked follow-ups |
 
 This repository is the peer-review draft. The official hand-in is a separate ZIP after review. The student pack excerpts and SQLite snapshot retain their original provenance.
+
+The live practice link is temporary and works while the dashboard and tunnel are running. Anyone with the link can browse the synthetic examples. Ask the project owner privately for a practice account to make changes. The practice workspace uses sample data, guided answers, and simulated rollouts. Classroom sending is disabled.
 
 For peer review, use the [walkthrough](evidence/dashboard_walkthrough.md) to try a practice campaign and trace a saved hold decision to its evidence. The [pending list](PENDING.md) identifies the items still open for the final hand-in.

@@ -8,12 +8,15 @@ MarketLane helps a marketing team decide whom to email, what to say, and whether
 
 | What you want to do | Where to start |
 | --- | --- |
+| Open the shared practice dashboard from another computer | Use the [live practice dashboard](https://menus-fog-victor-districts.trycloudflare.com) while the tunnel is running. You can browse the synthetic examples as a guest. Request a practice account privately to make changes. |
 | See the original results, questions, and classroom records | Use a dashboard with the saved examples loaded, or open the [experiment results](experiment_results.csv), [question traces](trace.jsonl), and [classroom evidence](live_integration_receipts/README.md). |
 | Make drafts, switch roles, try mistakes, and run simulated rollouts | Open a separate [local synthetic practice workspace](../codebase/campaigns/README.md#setup), normally on [port 8771](http://127.0.0.1:8771/campaigns). The setup uses an empty database and four staff accounts. |
 | Reproduce every official test case | Run the [synthetic evidence suite](#8-run-all-24-official-scenarios). It makes its own temporary workspaces. |
 | See whether work survives a restart with hosted storage | Read the [Supabase evidence](./live_integration_receipts/README.md) or follow the separate hosted check below. |
 
-The two original rollouts are on hold. Use their saved results for the tour and the synthetic workspace for changes. The live classmate demo and AI provider comparison are deferred. The local links use the practice setup's port 8771. A fresh workspace starts empty. The steps that refer to the original experiments or personal rehearsal describe the saved project examples. You can read their evidence directly or run the suite to rebuild the original simulated experiments in a disposable workspace.
+The two original rollouts are on hold. Use their saved results for the tour and the synthetic workspace for changes. The live classmate demo and AI provider comparison are deferred. On the live practice dashboard, use the sidebar to move between pages. The shared workspace has a rebuilt repeat-buyer hold and a separate qualifying rollout fixture. Use Group 3 for a fresh practice test while that audience is available. For an independent reset, use the local setup or the automatic suite.
+
+The local links use the practice setup's port 8771. A fresh local workspace starts empty. The steps that refer to the original experiments or personal rehearsal describe the saved project examples. You can read their evidence directly or run the suite to rebuild the original simulated experiments in a disposable workspace.
 
 [Read-only tour](#2-take-the-read-only-tour) · [Practice campaign](#3-build-and-run-your-own-practice-campaign) · [Simulated rollout](#4-practice-a-simulated-rollout-that-was-approved) · [Marketing Questions](#5-ask-the-marketing-assistant) · [Classroom](#6-classroom-operator-and-recipient) · [Hosted storage](#7-check-hosted-storage-and-understand-the-three-kinds-of-data) · [All 24 scenarios](#8-run-all-24-official-scenarios)
 
