@@ -8,7 +8,7 @@ MarketLane helps a marketing team decide whom to email, what to say, and whether
 
 | What you want to do | Where to start |
 | --- | --- |
-| Open the shared practice dashboard from another computer | Use the [live practice dashboard](https://menus-fog-victor-districts.trycloudflare.com) while the tunnel is running. You can browse the synthetic examples as a guest. Request a practice account privately to make changes. |
+| Open the shared practice dashboard from another computer | Use the [live practice dashboard](https://lightbox-indication-newton-distribute.trycloudflare.com) while the tunnel is running. You can browse the synthetic examples as a guest. Request a practice account privately to make changes. If the link is down, use the local setup below. |
 | See the original results, questions, and classroom records | Use a dashboard with the saved examples loaded, or open the [experiment results](experiment_results.csv), [question traces](trace.jsonl), and [classroom evidence](live_integration_receipts/README.md). |
 | Make drafts, switch roles, try mistakes, and run simulated rollouts | Open a separate [local synthetic practice workspace](../codebase/campaigns/README.md#setup), normally on [port 8771](http://127.0.0.1:8771/campaigns). The setup uses an empty database and four staff accounts. |
 | Reproduce every official test case | Run the [synthetic evidence suite](#8-run-all-24-official-scenarios). It makes its own temporary workspaces. |
