@@ -16,6 +16,7 @@ This is an editable draft. The 26 December 2026 export checks the saved experime
 | [Cost ledger](tool_cost_ledger.csv) | Usage and provisional pricing by capability. Actual cash-spend fields await account receipts. |
 | [Live integration receipts](live_integration_receipts/README.md) | Redacted hosted readback and personal rehearsal. Classmate evidence remains pending. |
 | [Classroom routing checks](classroom_routing_checks.md) | Both selected groups, exercised in isolation with a simulated provider |
+| [Combined rollout check](combined_rollout_check.md) | Opt-out after reservation, budget reuse after restart and duplicate prevention in one simulated scenario |
 | [Demo script](demo.md) | Editable eight-minute demonstration draft and deferred live placeholder |
 | [Standalone verifier](../codebase/campaigns/README.md#repeat-the-clean-start-check) | Run from a fresh checkout and empty local PostgreSQL database. Verifies both hold and approval, restart, retry, and model-free questions. |
 

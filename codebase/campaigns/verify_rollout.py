@@ -153,7 +153,7 @@ def check_offer_budget(url, source, baseline, assignments, traces):
     print(f"SC13: history, experiment spend and one {SUBSIDY}-paise subsidy exhausted the catalog budget. Both a pending reservation and a completed receipt blocked a second subsidy.")
 
 
-def run_workers(url, source, at, key):
+def run_workers(url, source, at, key, *, withdrawn_key=None):
     # A fresh interpreter starts two independent workers after the parent has committed a checkpoint.
     check = """
 from concurrent.futures import ThreadPoolExecutor
@@ -162,16 +162,26 @@ from pathlib import Path
 from threading import Barrier
 import os, sys
 from rollout import advance
+url = os.environ['MARKETLANE_DATABASE_URL']
+source = Path(sys.argv[1])
+at = datetime.fromisoformat(sys.argv[2])
+key = sys.argv[3]
+if len(sys.argv) > 4:
+    withdrawn = sys.argv[4]
+    assert advance(url, at, request_key=withdrawn, finalize=True, source=source) == (withdrawn, 'BLOCKED')
+    assert advance(url, at, request_key=key, source=source) == (key, 'RESERVED')
 barrier = Barrier(2, timeout=15)
 def work():
     barrier.wait()
-    return advance(os.environ['MARKETLANE_DATABASE_URL'], datetime.fromisoformat(sys.argv[2]),
-                   request_key=sys.argv[3], finalize=True, source=Path(sys.argv[1]))
+    return advance(url, at, request_key=key, finalize=True, source=source)
 with ThreadPoolExecutor(max_workers=2) as pool:
     first, second = pool.submit(work), pool.submit(work)
-    assert first.result() == second.result() == (sys.argv[3], 'SIMULATED')
+    assert first.result() == second.result() == (key, 'SIMULATED')
 """
-    result = subprocess.run([sys.executable, "-B", "-c", check, str(source), at.isoformat(), key],
+    command = [sys.executable, "-B", "-c", check, str(source), at.isoformat(), key]
+    if withdrawn_key is not None:
+        command.append(withdrawn_key)
+    result = subprocess.run(command,
                             cwd=Path(__file__).parent, env={**os.environ, "MARKETLANE_DATABASE_URL": url},
                             capture_output=True, text=True, encoding="utf-8", timeout=45)
     assert result.returncode == 0, result.stderr
@@ -201,6 +211,55 @@ def check_restart(url, source, baseline, assignments, traces):
     page = client.get("/experiment", params={"run_id": RUN})
     assert page.status_code == 200 and "Simulated rollout approved" in page.text and "Simulated attempts" in page.text
     print(f"SC19: two workers in a fresh process resumed one saved key and recorded exactly one simulated receipt. Committed budget stayed at {COST} paise.")
+
+
+def check_opt_out_restart_budget(url, source, baseline, assignments, traces):
+    at, jobs = seed(url, baseline, assignments, traces, source, budget=COST)
+    withdrawn, replacement, over_budget = jobs[:3]
+    withdrawn_key = withdrawn["request_key"]
+    replacement_key = replacement["request_key"]
+    assert dispatch(url, at, source=source, limit=1, checkpoint_only=True) == [
+        {"request_key": withdrawn_key, "state": "RESERVED"}
+    ]
+    checkpoint = recorded(url, withdrawn_key)
+    assert checkpoint["state"] == "RESERVED" and checkpoint["cost_paise"] == COST
+    assert checkpoint["subsidy_paise"] == SUBSIDY and checkpoint["attempted_at"] is None
+
+    restart_at = at + timedelta(minutes=1)
+    assert sql_change(source, """
+        UPDATE channel_consents SET status = 'OPTED_OUT', effective_at = ?
+        WHERE customer_id = ? AND channel = 'EMAIL' AND status = 'OPTED_IN'
+    """, restart_at.strftime("%Y-%m-%d %H:%M:%S"), withdrawn["customer_id"]) == 1
+    run_workers(url, source, restart_at, replacement_key, withdrawn_key=withdrawn_key)
+
+    blocked(url, source, restart_at, withdrawn, "EMAIL_CONSENT_REQUIRED")
+    receipt = recorded(url, replacement_key)
+    assert receipt["attempted_at"] == restart_at and receipt["mode"] == "SIMULATED"
+    assert receipt["cost_paise"] == COST and receipt["subsidy_paise"] == SUBSIDY
+    evidence = blocked(url, source, restart_at, over_budget, "APPROVED_BUDGET_EXHAUSTED")
+    assert evidence["approved_budget_paise"] == evidence["budget_committed_paise"] == COST
+    # Drain the remaining jobs before testing a later retry of the complete queue.
+    dispatch(url, restart_at, source=source, limit=len(jobs))
+
+    def saved_rows():
+        with connect(url) as db:
+            db.execute("SET TRANSACTION READ ONLY")
+            rows = db.execute("SELECT * FROM ml_rollout_jobs ORDER BY request_key").fetchall()
+            receipts = db.execute("SELECT * FROM ml_rollout_receipts ORDER BY request_key").fetchall()
+            return rows, receipts
+
+    final_jobs, receipts = saved_rows()
+    assert len(receipts) == 1 and receipts[0]["request_key"] == replacement_key
+    assert sum(row["cost_paise"] for row in final_jobs) == COST
+    assert sum(row["subsidy_paise"] for row in final_jobs) == SUBSIDY
+    assert sum(row["reason"] == "EMAIL_CONSENT_REQUIRED" for row in final_jobs) == 1
+    assert sum(row["reason"] == "APPROVED_BUDGET_EXHAUSTED" for row in final_jobs) == len(jobs) - 2
+    run_workers(url, source, restart_at + timedelta(minutes=1), replacement_key)
+    assert dispatch(url, restart_at + timedelta(minutes=1), source=source, limit=len(jobs)) == []
+    assert saved_rows() == (final_jobs, receipts)
+    print(f"SC13/SC19 combined: withdrawal released the {COST}-paise reservation after restart. "
+          f"One replacement receipt used the budget, {len(jobs) - 2} jobs were blocked by budget, "
+          "and retries preserved all saved rows and receipt timestamps.")
 
 
 def check_stock_race(url, source, baseline, assignments, traces):
@@ -307,7 +366,8 @@ def main():
         assert saved["rollout_status"] == "HOLD" and saved["rollout_reserve"] == 83
         assert classroom["classmates"] == classroom["approvals"] == classroom["classmate_sends"] == 0
         assert status(db)["status"] == "HOLD"
-    checks = (check_offer, check_offer_budget, check_restart, check_stock_race, check_frequency)
+    checks = (check_offer, check_offer_budget, check_restart, check_opt_out_restart_budget, check_stock_race,
+              check_frequency)
     with TemporaryDirectory(prefix="marketlane-batch4-") as folder:
         for check in checks:
             source = Path(folder) / f"{check.__name__}.sqlite3"
