@@ -49,7 +49,7 @@ Staff passwords are salted and hashed. Expiring server-side sessions and role ch
 
 The browser opens FastAPI locally on port 8765 for normal work. The optional Supabase demonstration runs on port 8770 and uses TLS certificate verification and the private `marketlane_synthetic_demo` schema. PostgreSQL API roles lack access to that schema. The app reads the connection string server-side. The classroom rehearsal used a separate temporary HTTPS tunnel for the recipient service on port 8766.
 
-The public peer-review link uses a separate Cloudflare Quick Tunnel and a dedicated local synthetic PostgreSQL database. The practice dashboard accepts its exact tunnel hostname, requires its staff accounts for changes, and keeps classroom writes and model calls disabled. It stays online while the local process and tunnel are running.
+The public peer-review dashboard runs on Render with a dedicated synthetic workspace in Supabase. The web service accepts its exact hostname, requires staff accounts for changes, and keeps classroom writes and model calls disabled. Its database role is restricted to the practice schema. The service is independent of the laptop. Render's Free instance wakes on demand after an idle period.
 
 `ml_model_attempts` records provider status, tokens where available, elapsed time and optional estimated cost. Docker, a long-running worker and a publicly deployed dashboard are outside the current architecture. Local clean start reduces deployment effort. The trade-off is that local UI and recipient-link uptime depend on the laptop during a demo.
 
