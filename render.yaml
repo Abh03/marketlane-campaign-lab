@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: marketlane-practice
+    runtime: python
+    plan: free
+    buildCommand: python -m pip install -r codebase/campaigns/requirements-dashboard.lock.txt
+    startCommand: python -B -X utf8 codebase/campaigns/hosted_dashboard.py --peer-practice
+    healthCheckPath: /openapi.json
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.14"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MARKETLANE_SUPABASE_DATABASE_URL
+        sync: false
+      - key: MARKETLANE_SUPABASE_CA_B64
+        sync: false
